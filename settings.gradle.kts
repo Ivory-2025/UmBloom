@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "UMbloom"
+rootProject.name = "UmBloom"
 include(":app")
  
