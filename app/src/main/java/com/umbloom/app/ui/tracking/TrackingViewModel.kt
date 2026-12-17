@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.umbloom.app.data.Place
 import com.umbloom.app.data.PlaceRepository
+import com.umbloom.app.data.location.LiveLocationSource
+import com.umbloom.app.data.location.LocationSource
 import com.umbloom.app.data.location.ReplayLocationSource
 import com.umbloom.app.domain.REPLAY_ROUTES
 import com.umbloom.app.domain.TrackingResult
@@ -30,31 +32,60 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
 
     var selectedPlace by mutableStateOf<Place?>(null)
     var selectedRoute by mutableStateOf(REPLAY_ROUTES.first())
+    var useReplay by mutableStateOf(false)      // debug builds only; release always uses live GPS
+    var isTracking by mutableStateOf(false)
     var status by mutableStateOf("Pick a destination")
     var outcome by mutableStateOf<SessionOutcome?>(null)
 
     private var job: Job? = null
+    private var session: TrackingSession? = null
+    private var stepsPerKm = 0
 
     fun start() {
         val dest = selectedPlace ?: return
         job?.cancel()
         outcome = null
-        status = "Tracking..."
-        val route = selectedRoute
-        val session = TrackingSession(destLat = dest.lat, destLng = dest.lng)
+        isTracking = true
+
+        val s = TrackingSession(destLat = dest.lat, destLng = dest.lng)
+        session = s
+
+        val source: LocationSource
+        if (useReplay) {
+            stepsPerKm = selectedRoute.stepsPerKm          // simulated steps for replay
+            source = ReplayLocationSource(getApplication<Application>(), selectedRoute.fileName, 20.0)
+            status = "Replaying route..."
+        } else {
+            stepsPerKm = 0                                  // real step sensor comes later
+            source = LiveLocationSource(getApplication<Application>())
+            status = "Tracking live GPS... walk to ${dest.name}"
+        }
 
         job = viewModelScope.launch {
-            val source = ReplayLocationSource(getApplication(), route.fileName, 20.0)
-            val arrived = source.samples().firstOrNull { session.onSample(it) } != null
-            val r = session.result()
-            if (r == null) {
-                status = "No usable location points"
-            } else {
-                val steps = (r.distanceM / 1000.0 * route.stepsPerKm).toInt()
-                outcome = SessionOutcome(arrived, r, steps)
-                status = if (arrived) "Arrived at ${dest.name}"
-                else "Route ended before reaching ${dest.name}"
-            }
+            val arrived = source.samples().firstOrNull { s.onSample(it) } != null
+            finish(arrived)
         }
+    }
+
+    fun stop() {
+        job?.cancel()
+        finish(false)
+    }
+
+    fun permissionDenied() {
+        status = "Location permission is needed to track your walk. Allow it in Settings > Apps > UMbloom > Permissions."
+    }
+
+    private fun finish(arrived: Boolean) {
+        isTracking = false
+        val r = session?.result()
+        if (r == null) {
+            status = "No usable location points yet"
+            return
+        }
+        val steps = (r.distanceM / 1000.0 * stepsPerKm).toInt()
+        outcome = SessionOutcome(arrived, r, steps)
+        val name = selectedPlace?.name ?: "destination"
+        status = if (arrived) "Arrived at $name" else "Stopped before reaching $name"
     }
 }
