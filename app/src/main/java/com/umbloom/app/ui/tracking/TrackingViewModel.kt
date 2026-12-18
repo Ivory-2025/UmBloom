@@ -11,12 +11,15 @@ import com.umbloom.app.data.PlaceRepository
 import com.umbloom.app.data.location.LiveLocationSource
 import com.umbloom.app.data.location.LocationSource
 import com.umbloom.app.data.location.ReplayLocationSource
+import com.umbloom.app.data.location.StepCounterSource
 import com.umbloom.app.domain.REPLAY_ROUTES
 import com.umbloom.app.domain.TrackingResult
 import com.umbloom.app.domain.TrackingSession
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+
+const val GPS_GATE_M = 15f
 
 data class SessionOutcome(
     val arrived: Boolean,
@@ -26,26 +29,59 @@ data class SessionOutcome(
 
 class TrackingViewModel(app: Application) : AndroidViewModel(app) {
 
-    // bus stops and the campus centre are not destinations
     val places: List<Place> = PlaceRepository.load(app)
         .filter { it.type != "bus_stop" && it.type != "campus" }
 
     var selectedPlace by mutableStateOf<Place?>(null)
     var selectedRoute by mutableStateOf(REPLAY_ROUTES.first())
-    var useReplay by mutableStateOf(false)      // debug builds only; release always uses live GPS
+    var useReplay by mutableStateOf(false)
     var isTracking by mutableStateOf(false)
     var status by mutableStateOf("Pick a destination")
     var outcome by mutableStateOf<SessionOutcome?>(null)
 
+    var locationGranted by mutableStateOf(false)
+    var stepsEnabled by mutableStateOf(false)
+    var accuracyM by mutableStateOf<Float?>(null)
+    var distanceSoFarM by mutableStateOf(0)
+    var pointsUsed by mutableStateOf(0)
+    var liveSteps by mutableStateOf<Int?>(null)
+    var stepSensorMissing by mutableStateOf(false)
+
+    val canStart: Boolean
+        get() = selectedPlace != null && !isTracking &&
+                (useReplay || (accuracyM?.let { it <= GPS_GATE_M } == true))
+
     private var job: Job? = null
+    private var previewJob: Job? = null
+    private var stepsJob: Job? = null
     private var session: TrackingSession? = null
     private var stepsPerKm = 0
 
+    /** Reads GPS before Start so the button can wait for a good fix. */
+    fun startPreview() {
+        if (previewJob?.isActive == true || isTracking || useReplay || !locationGranted) return
+        previewJob = viewModelScope.launch {
+            try {
+                LiveLocationSource(getApplication<Application>()).samples()
+                    .collect { accuracyM = it.accuracyM }
+            } catch (e: SecurityException) {
+                locationGranted = false
+            }
+        }
+    }
+
+    fun stopPreview() {
+        previewJob?.cancel()
+        previewJob = null
+    }
+
     fun start() {
         val dest = selectedPlace ?: return
-        job?.cancel()
+        if (!canStart) return
+        job?.cancel(); stepsJob?.cancel(); stopPreview()
         outcome = null
         isTracking = true
+        distanceSoFarM = 0; pointsUsed = 0; liveSteps = null; stepSensorMissing = false
 
         val s = TrackingSession(destLat = dest.lat, destLng = dest.lng)
         session = s
@@ -56,13 +92,20 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
             source = ReplayLocationSource(getApplication<Application>(), selectedRoute.fileName, 20.0)
             status = "Replaying route..."
         } else {
-            stepsPerKm = 0                                  // real step sensor comes later
+            stepsPerKm = 0
             source = LiveLocationSource(getApplication<Application>())
             status = "Tracking live GPS... walk to ${dest.name}"
+            startStepCounting()
         }
 
         job = viewModelScope.launch {
-            val arrived = source.samples().firstOrNull { s.onSample(it) } != null
+            val arrived = source.samples().firstOrNull { sample ->
+                val done = s.onSample(sample)
+                accuracyM = sample.accuracyM
+                distanceSoFarM = s.distanceM.toInt()
+                pointsUsed = s.acceptedPoints
+                done
+            } != null
             finish(arrived)
         }
     }
@@ -72,20 +115,33 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         finish(false)
     }
 
-    fun permissionDenied() {
-        status = "Location permission is needed to track your walk. Allow it in Settings > Apps > UMbloom > Permissions."
+    private fun startStepCounting() {
+        if (!stepsEnabled) return
+        val counter = StepCounterSource(getApplication<Application>())
+        if (!counter.isAvailable) { stepSensorMissing = true; return }
+        liveSteps = 0
+        stepsJob = viewModelScope.launch {
+            var base: Float? = null
+            counter.totals().collect { total ->
+                val b = base ?: total
+                base = b
+                liveSteps = (total - b).toInt()
+            }
+        }
     }
 
     private fun finish(arrived: Boolean) {
         isTracking = false
+        stepsJob?.cancel()
         val r = session?.result()
         if (r == null) {
             status = "No usable location points yet"
-            return
+        } else {
+            val steps = if (useReplay) (r.distanceM / 1000.0 * stepsPerKm).toInt() else (liveSteps ?: 0)
+            outcome = SessionOutcome(arrived, r, steps)
+            val name = selectedPlace?.name ?: "destination"
+            status = if (arrived) "Arrived at $name" else "Stopped before reaching $name"
         }
-        val steps = (r.distanceM / 1000.0 * stepsPerKm).toInt()
-        outcome = SessionOutcome(arrived, r, steps)
-        val name = selectedPlace?.name ?: "destination"
-        status = if (arrived) "Arrived at $name" else "Stopped before reaching $name"
+        if (!useReplay) startPreview()
     }
 }

@@ -23,6 +23,9 @@ class LiveLocationSource(context: Context) : LocationSource {
                 }
             }
         }
+        client.lastLocation.addOnSuccessListener { loc ->
+            if (loc != null) trySend(LocationSample(loc.latitude, loc.longitude, loc.accuracy, loc.time))
+        }
         client.requestLocationUpdates(request, callback, Looper.getMainLooper())
         awaitClose { client.removeLocationUpdates(callback) }
     }
