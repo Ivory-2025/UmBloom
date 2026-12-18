@@ -144,11 +144,27 @@ fun AppNavigation(
             }
 
             composable(Screen.Home.route) {
-                HomeScreen()
+                com.umbloom.app.ui.home.HomeScreen()
             }
 
             composable(Screen.CampusMap.route) {
-                CampusMapScreen()
+                com.umbloom.app.ui.map.MapScreen(
+                    onStartTracking = {
+                        navController.navigate(Screen.Tracking.route)
+                    }
+                )
+            }
+
+            composable(Screen.Tracking.route) {
+                Column {
+                    androidx.compose.material3.TextButton(
+                        onClick = { navController.popBackStack() }
+                    ) {
+                        Text("← Back to campus map")
+                    }
+
+                    com.umbloom.app.ui.tracking.TrackingScreen()
+                }
             }
 
             composable(Screen.Missions.route) {
@@ -180,8 +196,29 @@ fun AppNavigation(
                 MissionDetailScreen(
                     missionId = missionId,
                     viewModel = missionViewModel,
-                    onBackClick = { navController.popBackStack() }
+                    onBackClick = { navController.popBackStack() },
+                    onMissionStarted = {
+                        navController.navigate(
+                            Screen.MissionTracking.createRoute(missionId)
+                        )
+                    }
                 )
+            }
+
+            composable(Screen.MissionTracking.route) { entry ->
+                val missionId = entry.arguments?.getString("missionId")
+
+                Column {
+                    androidx.compose.material3.TextButton(
+                        onClick = { navController.popBackStack() }
+                    ) {
+                        Text("← Back to mission")
+                    }
+
+                    com.umbloom.app.ui.tracking.TrackingScreen(
+                        missionId = missionId
+                    )
+                }
             }
         }
     }

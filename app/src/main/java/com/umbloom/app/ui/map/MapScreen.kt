@@ -27,7 +27,7 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 
 @Composable
-fun MapScreen() {
+fun MapScreen(onStartTracking: () -> Unit) {
     val context = LocalContext.current
     val places = remember { PlaceRepository.load(context).filter { it.type != "campus" } }
     var myLocation by remember { mutableStateOf<GeoPoint?>(null) }
@@ -130,6 +130,15 @@ fun MapScreen() {
                     )
                 }) { Text("Allow location") }
             }
+        }
+
+        Button(
+            onClick = onStartTracking,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(16.dp)
+        ) {
+            Text("Track a walk")
         }
 
         Button(

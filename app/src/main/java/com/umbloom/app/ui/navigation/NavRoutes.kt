@@ -13,6 +13,11 @@ sealed class Screen(val route: String) {
     object Login : Screen("login")
     object Home : Screen("home")
     object CampusMap : Screen("campus_map")
+    object Tracking : Screen("tracking")
+    object MissionTracking : Screen("mission_tracking/{missionId}") {
+        fun createRoute(missionId: String) =
+            "mission_tracking/${android.net.Uri.encode(missionId)}"
+    }
     object Missions : Screen("missions")
     object MyGarden : Screen("my_garden")
     object Leaderboard : Screen("leaderboard")

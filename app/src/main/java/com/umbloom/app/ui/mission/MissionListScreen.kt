@@ -105,7 +105,7 @@ fun MissionListScreen(
         snackbarHostState = snackbarHostState,
         onMissionClick = onMissionClick,
         onCategorySelected = { viewModel.setCategoryFilter(it) },
-        onStartMission = { viewModel.startMission(missionId = it) },
+        onStartMission = { onMissionClick(it) },
         onRetry = { viewModel.loadMissions() }
     )
 }

@@ -80,7 +80,8 @@ import com.umbloom.app.ui.theme.WarmCreamBg
 fun MissionDetailScreen(
     missionId: String,
     viewModel: MissionViewModel,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onMissionStarted: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -380,7 +381,10 @@ fun MissionDetailScreen(
                         Button(
                             onClick = {
                                 if (status == MissionStatus.AVAILABLE) {
-                                    viewModel.startMission(missionId = mission.id)
+                                    viewModel.startMission(
+                                        missionId = mission.id,
+                                        onStarted = onMissionStarted
+                                    )
                                 }
                             },
                             enabled = status == MissionStatus.AVAILABLE && !isStarting,

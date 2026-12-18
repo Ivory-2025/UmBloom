@@ -23,7 +23,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.umbloom.app.domain.REPLAY_ROUTES
 
 @Composable
-fun TrackingScreen(vm: TrackingViewModel = viewModel()) {
+fun TrackingScreen(
+    vm: TrackingViewModel = viewModel(),
+    missionId: String? = null
+) {
     val context = LocalContext.current
     val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     var query by remember { mutableStateOf("") }
@@ -63,6 +66,12 @@ fun TrackingScreen(vm: TrackingViewModel = viewModel()) {
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
+        if (missionId != null) {
+            Text(
+                text = "Walking mission",
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
         Text("Where are you going?", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = query, onValueChange = { query = it },
@@ -141,9 +150,18 @@ fun TrackingScreen(vm: TrackingViewModel = viewModel()) {
 
         Text(vm.status)
         vm.outcome?.let {
+            Text(
+                if (it.arrived) "Destination reached"
+                else "Walk ended before arrival"
+            )
+
             Text("Distance: ${it.result.distanceM.toInt()} m")
             Text("Duration: ${it.result.durationSec} s")
             Text("Steps: ${it.steps}")
+
+            if (missionId != null && it.arrived) {
+                Text("Mission result ready for submission")
+            }
         }
     }
 }

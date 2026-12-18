@@ -93,7 +93,11 @@ class MissionViewModel(
         _uiState.update { it.copy(selectedMission = mission) }
     }
 
-    fun startMission(userId: String = "user_default", missionId: String) {
+    fun startMission(
+        userId: String = "user_default",
+        missionId: String,
+        onStarted: () -> Unit = {}
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(startingMissionId = missionId, actionMessage = null) }
             val result = repository.startMission(userId, missionId)
@@ -108,6 +112,7 @@ class MissionViewModel(
                         actionMessage = "Mission '${newUM.mission?.title ?: "Eco Task"}' started successfully!"
                     )
                 }
+                onStarted()
             } else {
                 val err = result.exceptionOrNull()?.message ?: "Failed to start mission"
                 _uiState.update {
