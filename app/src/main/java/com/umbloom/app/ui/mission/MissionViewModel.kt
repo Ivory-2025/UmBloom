@@ -1,0 +1,126 @@
+package com.umbloom.app.ui.mission
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.umbloom.app.data.model.Mission
+import com.umbloom.app.data.model.MissionCategory
+import com.umbloom.app.data.model.MissionCycle
+import com.umbloom.app.data.model.UserMission
+import com.umbloom.app.data.repository.FakeMissionRepository
+import com.umbloom.app.data.repository.MissionRepository
+import com.umbloom.app.data.repository.SupabaseMissionRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class MissionUiState(
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val missions: List<Mission> = emptyList(),
+    val userMissions: Map<String, UserMission> = emptyMap(),
+    val streakDays: Int = 5,
+    val selectedCategory: MissionCategory? = null,
+    val selectedCycle: MissionCycle? = null,
+    val selectedMission: Mission? = null,
+    val startingMissionId: String? = null,
+    val actionMessage: String? = null
+)
+
+class MissionViewModel(
+    private val repository: MissionRepository = SupabaseMissionRepository()
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(MissionUiState())
+    val uiState: StateFlow<MissionUiState> = _uiState.asStateFlow()
+
+    init {
+        loadMissions()
+        observeStreak()
+    }
+
+    fun loadMissions(userId: String = "user_default") {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val missionsRes = repository.getMissions()
+            val userMissionsRes = repository.getUserMissions(userId)
+
+            if (missionsRes.isSuccess && userMissionsRes.isSuccess) {
+                val missions = missionsRes.getOrDefault(emptyList())
+                val userMissionsList = userMissionsRes.getOrDefault(emptyList())
+                val userMissionsMap = userMissionsList.associateBy { it.missionId }
+
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        missions = missions,
+                        userMissions = userMissionsMap
+                    )
+                }
+            } else {
+                val err = missionsRes.exceptionOrNull()?.message
+                    ?: userMissionsRes.exceptionOrNull()?.message
+                    ?: "Failed to load missions"
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = err
+                    )
+                }
+            }
+        }
+    }
+
+    private fun observeStreak(userId: String = "user_default") {
+        viewModelScope.launch {
+            repository.getUserStreak(userId).collect { streak ->
+                _uiState.update { it.copy(streakDays = streak) }
+            }
+        }
+    }
+
+    fun setCategoryFilter(category: MissionCategory?) {
+        _uiState.update { it.copy(selectedCategory = category) }
+    }
+
+    fun setCycleFilter(cycle: MissionCycle?) {
+        _uiState.update { it.copy(selectedCycle = cycle) }
+    }
+
+    fun selectMission(missionId: String) {
+        val mission = _uiState.value.missions.find { it.id == missionId }
+        _uiState.update { it.copy(selectedMission = mission) }
+    }
+
+    fun startMission(userId: String = "user_default", missionId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(startingMissionId = missionId, actionMessage = null) }
+            val result = repository.startMission(userId, missionId)
+            if (result.isSuccess) {
+                val newUM = result.getOrThrow()
+                _uiState.update { current ->
+                    val updatedUserMissions = current.userMissions.toMutableMap()
+                    updatedUserMissions[missionId] = newUM
+                    current.copy(
+                        startingMissionId = null,
+                        userMissions = updatedUserMissions,
+                        actionMessage = "Mission '${newUM.mission?.title ?: "Eco Task"}' started successfully!"
+                    )
+                }
+            } else {
+                val err = result.exceptionOrNull()?.message ?: "Failed to start mission"
+                _uiState.update {
+                    it.copy(
+                        startingMissionId = null,
+                        errorMessage = err
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearActionMessage() {
+        _uiState.update { it.copy(actionMessage = null) }
+    }
+}
