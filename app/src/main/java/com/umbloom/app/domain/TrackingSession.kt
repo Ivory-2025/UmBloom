@@ -20,7 +20,10 @@ class TrackingSession(
 ) {
     private var first: LocationSample? = null
     private var last: LocationSample? = null
-    private var distanceM = 0.0
+    var distanceM = 0.0
+        private set
+    var acceptedPoints = 0
+        private set
     private var insideCount = 0
 
     /** Returns true when the user has arrived at the destination. */
@@ -38,6 +41,7 @@ class TrackingSession(
             first = s
         }
         last = s
+        acceptedPoints++
 
         if (destLat != null && destLng != null) {
             val toDest = GeoUtils.haversineM(s.lat, s.lng, destLat, destLng)
