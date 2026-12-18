@@ -3,6 +3,7 @@ package com.umbloom.app.ui.tracking
 import android.Manifest
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -30,18 +31,35 @@ fun TrackingScreen(vm: TrackingViewModel = viewModel()) {
         it.name.contains(query, ignoreCase = true) || it.code.contains(query, ignoreCase = true)
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) vm.start() else vm.permissionDenied()
+    fun has(p: String) =
+        ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
+
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        vm.locationGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        vm.stepsEnabled = Build.VERSION.SDK_INT < 29 ||
+                result[Manifest.permission.ACTIVITY_RECOGNITION] == true
     }
 
-    fun onStartClicked() {
-        val granted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (vm.useReplay || granted) vm.start()
-        else permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+    fun askPermissions() {
+        val perms = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        if (Build.VERSION.SDK_INT >= 29) perms += Manifest.permission.ACTIVITY_RECOGNITION
+        launcher.launch(perms.toTypedArray())
+    }
+
+    LaunchedEffect(Unit) {
+        vm.locationGranted = has(Manifest.permission.ACCESS_FINE_LOCATION)
+        vm.stepsEnabled = Build.VERSION.SDK_INT < 29 || has(Manifest.permission.ACTIVITY_RECOGNITION)
+        if (!vm.locationGranted || !vm.stepsEnabled) askPermissions()
+    }
+
+    // keep reading GPS before Start so the button knows when the fix is good
+    LaunchedEffect(vm.locationGranted, vm.useReplay) {
+        if (vm.locationGranted && !vm.useReplay) vm.startPreview() else vm.stopPreview()
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -67,7 +85,11 @@ fun TrackingScreen(vm: TrackingViewModel = viewModel()) {
 
         if (isDebug) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = vm.useReplay, onCheckedChange = { vm.useReplay = it }, enabled = !vm.isTracking)
+                Switch(
+                    checked = vm.useReplay,
+                    onCheckedChange = { vm.useReplay = it },
+                    enabled = !vm.isTracking
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(if (vm.useReplay) "Replay route (debug)" else "Live GPS")
             }
@@ -84,14 +106,37 @@ fun TrackingScreen(vm: TrackingViewModel = viewModel()) {
             }
         }
 
+        if (!vm.useReplay) {
+            if (!vm.locationGranted) {
+                Text("Location permission is needed to track your walk. If the pop-up does not appear, allow it in Settings > Apps > UMbloom > Permissions.")
+                Button(onClick = { askPermissions() }) { Text("Allow location") }
+            } else {
+                Text(
+                    vm.accuracyM?.let { "GPS accuracy: ${it.toInt()} m (need ${GPS_GATE_M.toInt()} m or better)" }
+                        ?: "Locating..."
+                )
+            }
+        }
+
         if (vm.isTracking) {
             Button(onClick = { vm.stop() }, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
+            Text("Points used: ${vm.pointsUsed}  |  Distance so far: ${vm.distanceSoFarM} m")
+            if (!vm.useReplay) {
+                Text(
+                    when {
+                        vm.stepSensorMissing -> "Steps: step sensor not available on this device"
+                        !vm.stepsEnabled -> "Steps: allow Physical activity permission to count steps"
+                        else -> "Steps so far: ${vm.liveSteps ?: 0}"
+                    }
+                )
+            }
         } else {
+            val ready = vm.useReplay || (vm.accuracyM?.let { it <= GPS_GATE_M } == true)
             Button(
-                onClick = { onStartClicked() },
-                enabled = vm.selectedPlace != null,
+                onClick = { vm.start() },
+                enabled = vm.canStart,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Start") }
+            ) { Text(if (ready) "Start" else "Locating...") }
         }
 
         Text(vm.status)
