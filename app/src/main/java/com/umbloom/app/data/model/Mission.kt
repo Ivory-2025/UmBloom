@@ -12,7 +12,13 @@ enum class MissionCategory(val displayName: String) {
     CYCLING("Cycling"),
 
     @SerialName("shuttle_bus")
-    SHUTTLE_BUS("Shuttle Bus")
+    SHUTTLE_BUS("Shuttle Bus"),
+
+    @SerialName("streak")
+    STREAK("Streak"),
+
+    @SerialName("special")
+    SPECIAL("Special")
 }
 
 @Serializable

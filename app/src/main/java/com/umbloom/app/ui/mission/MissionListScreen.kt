@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Spa
@@ -396,14 +397,6 @@ fun FilterChipsRow(
                 icon = category.getIcon(),
                 selected = selectedCategory == category,
                 onClick = { onCategorySelected(category) }
-            )
-        }
-        item {
-            FilterChipPill(
-                title = "Special",
-                icon = Icons.Default.Spa,
-                selected = false,
-                onClick = {}
             )
         }
     }
@@ -849,6 +842,8 @@ fun MissionCategory.getIcon(): ImageVector {
         MissionCategory.WALKING -> Icons.AutoMirrored.Filled.DirectionsWalk
         MissionCategory.CYCLING -> Icons.AutoMirrored.Filled.DirectionsBike
         MissionCategory.SHUTTLE_BUS -> Icons.Default.DirectionsBus
+        MissionCategory.STREAK -> Icons.Default.LocalFireDepartment
+        MissionCategory.SPECIAL -> Icons.Default.Spa
     }
 }
 
