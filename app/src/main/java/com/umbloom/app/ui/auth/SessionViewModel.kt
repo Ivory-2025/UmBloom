@@ -14,6 +14,10 @@ data class SessionUiState(
     val userId: String = "user_default",
     val userEmail: String = "xinrou.architect@siswa.um.edu.my",
     val userName: String = "Xin Rou",
+    val faculty: String = "",
+    val residentialCollege: String = "",
+    val hasSeenIntro: Boolean = false,
+    val level: Int = 1,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -113,6 +117,30 @@ class SessionViewModel : ViewModel() {
             }
             onSuccess()
         }
+    }
+
+    fun completeOnboarding(
+        userName: String,
+        faculty: String,
+        residentialCollege: String
+    ) {
+        val trimmedName = userName.trim()
+        if (trimmedName.isBlank()) return
+
+        _uiState.update {
+            it.copy(
+                userName = trimmedName,
+                faculty = faculty.trim(),
+                residentialCollege = residentialCollege.trim(),
+                level = 1,
+                hasSeenIntro = false,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun finishIntro() {
+        _uiState.update { it.copy(hasSeenIntro = true) }
     }
 
     fun logout() {

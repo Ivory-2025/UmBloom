@@ -22,6 +22,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,10 +35,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.umbloom.app.data.stats.UserStats
 import com.umbloom.app.domain.GardenPlant
@@ -45,17 +49,160 @@ import com.umbloom.app.domain.GardenPlants
 import com.umbloom.app.domain.Level
 import com.umbloom.app.domain.Levels
 import com.umbloom.app.ui.theme.UMbloomTheme
+import com.umbloom.app.ui.auth.SessionViewModel
 
 // Fixed game colours so the HUD looks the same in light and dark mode
 private val Ink = Color(0xFF1B3D1F)
 private val Leaf = Color(0xFF43A047)
 private val Gold = Color(0xFFFFB300)
 private val Track = Color(0xFFDCEDC8)
+private val DialogBg = Color(0xFFF6FBF4)
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory())) {
+fun HomeScreen(
+    sessionViewModel: SessionViewModel,
+    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory())
+) {
     val state by viewModel.state.collectAsState()
+    val sessionState by sessionViewModel.uiState.collectAsState()
+
     HomeContent(state = state, onRetry = viewModel::load)
+
+    if (!sessionState.hasSeenIntro) {
+        WelcomeGardenDialog(
+            userName = sessionState.userName.ifBlank { "Friend" },
+            level = sessionState.level,
+            onDismiss = { sessionViewModel.finishIntro() }
+        )
+    }
+}
+
+@Composable
+private fun WelcomeGardenDialog(
+    userName: String,
+    level: Int,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = Color.White,
+            shadowElevation = 10.dp
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // 頂部天空 + 草地小橫幅，呼應 GardenScene
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(92.dp)
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                listOf(Color(0xFF7EC8F5), Color(0xFFE3F6FF)),
+                                endY = size.height * 0.68f
+                            ),
+                            size = Size(size.width, size.height * 0.68f)
+                        )
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                listOf(Color(0xFF81C784), Color(0xFF43A047)),
+                                startY = size.height * 0.62f,
+                                endY = size.height
+                            ),
+                            topLeft = Offset(0f, size.height * 0.62f),
+                            size = Size(size.width, size.height * 0.38f)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(y = 22.dp)
+                            .size(56.dp)
+                            .background(Gold, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Lv.$level",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Ink
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(30.dp))
+
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Welcome, $userName!",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Your garden is empty right now. Finish missions to earn XP and grow plants.",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = Ink.copy(alpha = 0.78f),
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = Track) {
+                            Text(
+                                text = "🌱 0 Plants",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Ink,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                        Surface(shape = RoundedCornerShape(12.dp), color = Track) {
+                            Text(
+                                text = "✨ 0 XP",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Ink,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Leaf,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Start Growing", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
 }
 
 @Composable
