@@ -34,6 +34,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.umbloom.app.ui.auth.LoginScreen
+import com.umbloom.app.ui.auth.OnboardingScreen
 import com.umbloom.app.ui.auth.SessionViewModel
 import com.umbloom.app.ui.mission.MissionDetailScreen
 import com.umbloom.app.ui.mission.MissionListScreen
@@ -125,7 +126,7 @@ fun AppNavigation(
             }
         }
     ) { innerPadding ->
-        val startDestination = if (sessionState.isLoggedIn) Screen.Missions.route else Screen.Login.route
+        val startDestination = if (sessionState.isLoggedIn) Screen.Onboarding.route else Screen.Login.route
 
         NavHost(
             navController = navController,
@@ -139,12 +140,42 @@ fun AppNavigation(
                         navController.navigate(Screen.Missions.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
                         }
+                    },
+                    onNavigateToSignUp = {
+                        navController.navigate(Screen.SignUp.route)
+                    }
+                )
+            }
+
+            composable(Screen.SignUp.route) {
+                com.umbloom.app.ui.auth.SignUpScreen(
+                    sessionViewModel = sessionViewModel,
+                    onSignUpSuccess = {
+                        navController.navigate(Screen.Onboarding.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
+                    },
+                    onBackToLogin = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+
+            composable(Screen.Onboarding.route) {
+                OnboardingScreen(
+                    sessionViewModel = sessionViewModel,
+                    onOnboardingComplete = {
+                        navController.navigate(Screen.Missions.route) {
+                            popUpTo(Screen.Onboarding.route) { inclusive = true }
+                        }
                     }
                 )
             }
 
             composable(Screen.Home.route) {
-                com.umbloom.app.ui.home.HomeScreen()
+                com.umbloom.app.ui.home.HomeScreen(
+                    sessionViewModel = sessionViewModel
+                )
             }
 
             composable(Screen.CampusMap.route) {

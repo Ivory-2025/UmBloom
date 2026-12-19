@@ -14,6 +14,10 @@ data class SessionUiState(
     val userId: String = "user_default",
     val userEmail: String = "xinrou.architect@siswa.um.edu.my",
     val userName: String = "Xin Rou",
+    val faculty: String = "",
+    val residentialCollege: String = "",
+    val hasSeenIntro: Boolean = false,
+    val level: Int = 1,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -42,7 +46,7 @@ class SessionViewModel : ViewModel() {
                 val name = email.substringBefore("@").replace(".", " ").capitalizeWords()
                 _uiState.update {
                     it.copy(
-                        isLoggedIn = true,
+                        isLoggedIn = false,
                         userId = "user_${email.hashCode()}",
                         userEmail = email,
                         userName = name,
@@ -58,6 +62,85 @@ class SessionViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    fun signUp(
+        fullName: String,
+        email: String,
+        password: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            delay(500)
+
+            val trimmedName = fullName.trim()
+            val trimmedEmail = email.trim().lowercase()
+            val domain = trimmedEmail.substringAfter("@", "")
+
+            if (trimmedName.isBlank()) {
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = "Please enter your full name.")
+                }
+                return@launch
+            }
+
+            if (domain !in listOf("siswa.um.edu.my", "um.edu.my")) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Please use your @siswa.um.edu.my or @um.edu.my email."
+                    )
+                }
+                return@launch
+            }
+
+            if (password.length < 6) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Password must be at least 6 characters."
+                    )
+                }
+                return@launch
+            }
+
+            _uiState.update {
+                it.copy(
+                    isLoggedIn = true,
+                    userId = "user_${trimmedEmail.hashCode()}", //edit later
+                    userEmail = trimmedEmail,
+                    userName = "", //edit later
+                    isLoading = false,
+                    errorMessage = null
+                )
+            }
+            onSuccess()
+        }
+    }
+
+    fun completeOnboarding(
+        userName: String,
+        faculty: String,
+        residentialCollege: String
+    ) {
+        val trimmedName = userName.trim()
+        if (trimmedName.isBlank()) return
+
+        _uiState.update {
+            it.copy(
+                userName = trimmedName,
+                faculty = faculty.trim(),
+                residentialCollege = residentialCollege.trim(),
+                level = 1,
+                hasSeenIntro = false,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun finishIntro() {
+        _uiState.update { it.copy(hasSeenIntro = true) }
     }
 
     fun logout() {

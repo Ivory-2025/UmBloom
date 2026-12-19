@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
+    object SignUp : Screen("signup")
+    object Onboarding : Screen("onboarding")
     object Home : Screen("home")
     object CampusMap : Screen("campus_map")
     object Tracking : Screen("tracking")
