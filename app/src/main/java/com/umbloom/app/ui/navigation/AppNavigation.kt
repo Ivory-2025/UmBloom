@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,14 +42,13 @@ import com.umbloom.app.ui.mission.MissionDetailScreen
 import com.umbloom.app.ui.mission.MissionListScreen
 import com.umbloom.app.ui.mission.MissionViewModel
 import com.umbloom.app.ui.placeholders.AIAssistantScreen
-import com.umbloom.app.ui.placeholders.CampusMapScreen
-import com.umbloom.app.ui.placeholders.HomeScreen
 import com.umbloom.app.ui.placeholders.LeaderboardScreen
 import com.umbloom.app.ui.placeholders.MyGardenScreen
 import com.umbloom.app.ui.theme.BotanicalGreen
 import com.umbloom.app.ui.theme.HairlineBorder
 import com.umbloom.app.ui.theme.InactiveTab
 import com.umbloom.app.ui.theme.WarmCreamBg
+import com.umbloom.app.ui.home.HomeScreen
 
 @Composable
 fun AppNavigation(
@@ -147,6 +148,14 @@ fun AppNavigation(
                 )
             }
 
+            composable(Screen.Profile.route) {
+                com.umbloom.app.ui.profile.ProfileScreen(
+                    onBack = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+
             composable(Screen.SignUp.route) {
                 com.umbloom.app.ui.auth.SignUpScreen(
                     sessionViewModel = sessionViewModel,
@@ -165,17 +174,35 @@ fun AppNavigation(
                 OnboardingScreen(
                     sessionViewModel = sessionViewModel,
                     onOnboardingComplete = {
-                        navController.navigate(Screen.Missions.route) {
-                            popUpTo(Screen.Onboarding.route) { inclusive = true }
+                        navController.navigate(Screen.Home.route) {
+                            popUpTo(Screen.Onboarding.route) {
+                                inclusive = true
+                            }
                         }
                     }
                 )
             }
 
             composable(Screen.Home.route) {
-                com.umbloom.app.ui.home.HomeScreen(
-                    sessionViewModel = sessionViewModel
-                )
+                Column(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    TextButton(
+                        onClick = {
+                            navController.navigate(Screen.Profile.route)
+                        }
+                    ) {
+                        Text("My Profile")
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        com.umbloom.app.ui.home.HomeScreen(sessionViewModel = sessionViewModel)
+                    }
+                }
             }
 
             composable(Screen.CampusMap.route) {
