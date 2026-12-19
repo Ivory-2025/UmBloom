@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
 import com.umbloom.app.ui.components.LoadingView
 import com.umbloom.app.ui.theme.BotanicalGreen
 import com.umbloom.app.ui.theme.HairlineBorder
@@ -49,7 +50,9 @@ import com.umbloom.app.ui.theme.WarmCreamBg
 @Composable
 fun LoginScreen(
     sessionViewModel: SessionViewModel,
-    onLoginSuccess: () -> Unit
+    onLoginSuccess: () -> Unit,
+    onNavigateToSignUp: () -> Unit = {},
+    onForgotPassword: (String) -> Unit = {}
 ) {
     var email by remember { mutableStateOf("xinrou.architect@siswa.um.edu.my") }
     var password by remember { mutableStateOf("password123") }
@@ -151,16 +154,32 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    state.errorMessage?.let { err ->
-                        Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = err,
+                            text = state.errorMessage ?: "",
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        Text(
+                            text = "Forgot password?",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BotanicalGreen,
+                            modifier = Modifier
+                                .clickable { onForgotPassword(email.trim()) }
+                                .padding(horizontal = 2.dp, vertical = 6.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Button(
                         onClick = {
@@ -198,6 +217,27 @@ fun LoginScreen(
                             text = "Continue as Guest Student",
                             style = MaterialTheme.typography.bodyMedium,
                             color = BotanicalGreen
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Don't have an account? ",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MutedSlate
+                        )
+                        Text(
+                            text = "Sign Up",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF1E88E5),
+                            modifier = Modifier.clickable { onNavigateToSignUp() }
                         )
                     }
                 }

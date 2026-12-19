@@ -139,6 +139,23 @@ fun AppNavigation(
                         navController.navigate(Screen.Missions.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
                         }
+                    },
+                    onNavigateToSignUp = {
+                        navController.navigate(Screen.SignUp.route)
+                    }
+                )
+            }
+
+            composable(Screen.SignUp.route) {
+                com.umbloom.app.ui.auth.SignUpScreen(
+                    sessionViewModel = sessionViewModel,
+                    onSignUpSuccess = {
+                        navController.navigate(Screen.Missions.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                        }
+                    },
+                    onBackToLogin = {
+                        navController.popBackStack()
                     }
                 )
             }
