@@ -69,6 +69,7 @@ dependencies {
     implementation(platform(libs.supabase.bom))
     implementation(libs.supabase.postgrest)
     implementation(libs.supabase.auth)
+    implementation("io.github.jan-tennert.supabase:functions-kt")
     implementation(libs.ktor.client.cio)
 
     testImplementation(libs.junit)

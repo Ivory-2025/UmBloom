@@ -37,6 +37,19 @@ class SessionViewModel : ViewModel() {
             )
         }
     }
+    fun updateProfile(
+        username: String,
+        faculty: String,
+        college: String
+    ) {
+        _uiState.update {
+            it.copy(
+                userName = username.trim(),
+                faculty = faculty.trim(),
+                residentialCollege = college.trim()
+            )
+        }
+    }
 
     fun loginWithEmail(email: String, pass: String) {
         viewModelScope.launch {

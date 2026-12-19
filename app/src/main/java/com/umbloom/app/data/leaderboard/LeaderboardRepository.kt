@@ -51,30 +51,15 @@ class FakeLeaderboardRepository : LeaderboardRepository {
     }
 }
 
-/** Reads the leaderboard_individual view. Falls back to fake data if Supabase is not set up or fails. */
-class SupabaseLeaderboardRepository(
-    private val fallback: LeaderboardRepository = FakeLeaderboardRepository()
-) : LeaderboardRepository {
-
-    private val tag = "LeaderboardRepo"
-
-    override suspend fun getLeaderboard(): Result<List<LeaderboardEntry>> {
-        val supabase = SupabaseClientProvider.client
-        if (supabase == null) {
-            Log.d(tag, "SupabaseClient is null (keys missing). Using fake leaderboard.")
-            return fallback.getLeaderboard()
-        }
-        return runCatching {
-            supabase.postgrest["leaderboard_individual"]
-                .select()
-                .decodeList<LeaderboardEntry>()
-        }.onSuccess {
-            Log.d(tag, "Loaded ${it.size} leaderboard rows from Supabase")
-        }.onFailure {
-            Log.w(tag, "Leaderboard request failed (${it.message}). Using fake leaderboard.", it)
-        }.recoverCatching {
-            fallback.getLeaderboard().getOrThrow()
-        }
+/** Reads the individual leaderboard from Supabase. */
+class SupabaseLeaderboardRepository : LeaderboardRepository {
+    override suspend fun getLeaderboard(): Result<List<LeaderboardEntry>> = try {
+        val client = com.umbloom.app.data.remote.requireBackend()
+        Result.success(client.postgrest["leaderboard_individual"].select().decodeList())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 }
 

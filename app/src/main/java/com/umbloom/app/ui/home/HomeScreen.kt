@@ -61,12 +61,13 @@ private val DialogBg = Color(0xFFF6FBF4)
 @Composable
 fun HomeScreen(
     sessionViewModel: SessionViewModel,
+    onOpenMissions: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory())
 ) {
     val state by viewModel.state.collectAsState()
     val sessionState by sessionViewModel.uiState.collectAsState()
 
-    HomeContent(state = state, onRetry = viewModel::load)
+    HomeContent(state = state, onRetry = viewModel::load, onOpenMissions = onOpenMissions)
 
     if (!sessionState.hasSeenIntro) {
         WelcomeGardenDialog(
@@ -164,7 +165,7 @@ private fun WelcomeGardenDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(shape = RoundedCornerShape(12.dp), color = Track) {
                             Text(
-                                text = "🌱 0 Plants",
+                                text = "🌱 Garden",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Ink,
@@ -173,7 +174,7 @@ private fun WelcomeGardenDialog(
                         }
                         Surface(shape = RoundedCornerShape(12.dp), color = Track) {
                             Text(
-                                text = "✨ 0 XP",
+                                text = "✨ XP rewards",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Ink,
@@ -206,7 +207,7 @@ private fun WelcomeGardenDialog(
 }
 
 @Composable
-fun HomeContent(state: HomeUiState, onRetry: () -> Unit) {
+fun HomeContent(state: HomeUiState, onRetry: () -> Unit, onOpenMissions: () -> Unit = {}) {
     when (state) {
         HomeUiState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
             CircularProgressIndicator()
@@ -219,17 +220,25 @@ fun HomeContent(state: HomeUiState, onRetry: () -> Unit) {
             Text(state.message)
             Spacer(Modifier.height(12.dp))
             Button(onClick = onRetry) { Text("Try again") }
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onOpenMissions) { Text("Browse missions") }
         }
-        is HomeUiState.Success -> GardenHome(state.stats)
+        is HomeUiState.Success -> GardenHome(state.stats, onOpenMissions)
     }
 }
 
 @Composable
-private fun GardenHome(stats: UserStats) {
+private fun GardenHome(stats: UserStats, onOpenMissions: () -> Unit) {
     val level = Levels.forXp(stats.totalXp)
     Box(Modifier.fillMaxSize()) {
-        GardenScene(GardenPlants.unlockedAt(level.number))
-        Hud(stats, level)
+        val placed = stats.garden.mapNotNull { item ->
+            val sprite = GardenPlants.demo.find { it.code == item.code }
+            val x = item.col
+            val y = item.row
+            if (sprite != null && x != null && y != null) sprite.copy(col = x, row = y) else null
+        }
+        GardenScene(placed)
+        Hud(stats, level, onOpenMissions)
     }
 }
 
@@ -303,16 +312,8 @@ private fun PlantSprite(emoji: String, size: Dp, modifier: Modifier = Modifier) 
 
 // ---------------------------------------------------------------- HUD
 
-private data class HomeMission(val emoji: String, val title: String, val reward: String, val progress: Float)
-
-// Placeholder until the mission list is connected
-private val demoMissions = listOf(
-    HomeMission("🚶", "Walking Warrior", "+30 XP", 0.4f),
-    HomeMission("🚌", "Green Commuter", "+25 XP", 0f)
-)
-
 @Composable
-private fun Hud(stats: UserStats, level: Level) {
+private fun Hud(stats: UserStats, level: Level, onOpenMissions: () -> Unit) {
     val next = Levels.nextAfter(level)
     Column(
         Modifier.fillMaxWidth().padding(12.dp),
@@ -353,36 +354,12 @@ private fun Hud(stats: UserStats, level: Level) {
             StatChip("✅", "${stats.verifiedActivities} verified")
         }
 
-        // missions
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            demoMissions.forEach { mission ->
-                Panel(Modifier.weight(1f)) { MissionCard(mission) }
-            }
+        Button(
+            onClick = onOpenMissions,
+            colors = ButtonDefaults.buttonColors(containerColor = Leaf)
+        ) {
+            Text("Browse missions")
         }
-    }
-}
-
-@Composable
-private fun MissionCard(mission: HomeMission) {
-    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(mission.emoji, fontSize = 18.sp)
-            Text(
-                mission.title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = Ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        LinearProgressIndicator(
-            progress = { mission.progress },
-            modifier = Modifier.fillMaxWidth().height(6.dp),
-            color = Gold,
-            trackColor = Track
-        )
-        Text(mission.reward, fontSize = 11.sp, color = Ink)
     }
 }
 

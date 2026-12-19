@@ -41,9 +41,12 @@ import com.umbloom.app.ui.auth.SessionViewModel
 import com.umbloom.app.ui.mission.MissionDetailScreen
 import com.umbloom.app.ui.mission.MissionListScreen
 import com.umbloom.app.ui.mission.MissionViewModel
-import com.umbloom.app.ui.placeholders.AIAssistantScreen
-import com.umbloom.app.ui.placeholders.LeaderboardScreen
-import com.umbloom.app.ui.placeholders.MyGardenScreen
+import com.umbloom.app.ui.leaderboard.LeaderboardScreen
+import com.umbloom.app.ui.garden.GardenScreen
+import com.umbloom.app.ui.assistant.AssistantScreen
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.ExtendedFloatingActionButton
 import com.umbloom.app.ui.theme.BotanicalGreen
 import com.umbloom.app.ui.theme.HairlineBorder
 import com.umbloom.app.ui.theme.InactiveTab
@@ -61,10 +64,23 @@ fun AppNavigation(
     val currentRoute = navBackStackEntry?.destination?.route
 
     val mainRoutes = bottomNavItems.map { it.route }
-    val showBottomBar = sessionState.isLoggedIn && currentRoute in mainRoutes
+    val showBottomBar = sessionState.isLoggedIn &&
+        (currentRoute in mainRoutes || currentRoute == Screen.AIAssistant.route)
+    val showAssistantButton = sessionState.isLoggedIn && currentRoute in mainRoutes
 
     Scaffold(
         containerColor = WarmCreamBg,
+        floatingActionButton = {
+            if (showAssistantButton) {
+                ExtendedFloatingActionButton(
+                    onClick = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } },
+                    icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                    text = { Text("AI Help") },
+                    containerColor = BotanicalGreen,
+                    contentColor = Color.White
+                )
+            }
+        },
         bottomBar = {
             if (showBottomBar) {
                 Column {
@@ -150,9 +166,7 @@ fun AppNavigation(
 
             composable(Screen.Profile.route) {
                 com.umbloom.app.ui.profile.ProfileScreen(
-                    onBack = {
-                        navController.popBackStack()
-                    }
+                    sessionViewModel = sessionViewModel
                 )
             }
 
@@ -184,25 +198,10 @@ fun AppNavigation(
             }
 
             composable(Screen.Home.route) {
-                Column(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    TextButton(
-                        onClick = {
-                            navController.navigate(Screen.Profile.route)
-                        }
-                    ) {
-                        Text("My Profile")
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    ) {
-                        com.umbloom.app.ui.home.HomeScreen(sessionViewModel = sessionViewModel)
-                    }
-                }
+                HomeScreen(
+                    sessionViewModel = sessionViewModel,
+                    onOpenMissions = { navController.navigate(Screen.Missions.route) { launchSingleTop = true } }
+                )
             }
 
             composable(Screen.CampusMap.route) {
@@ -235,7 +234,7 @@ fun AppNavigation(
             }
 
             composable(Screen.MyGarden.route) {
-                MyGardenScreen()
+                GardenScreen()
             }
 
             composable(Screen.Leaderboard.route) {
@@ -243,7 +242,7 @@ fun AppNavigation(
             }
 
             composable(Screen.AIAssistant.route) {
-                AIAssistantScreen()
+                AssistantScreen(onBack = { navController.popBackStack() })
             }
 
             composable(

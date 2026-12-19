@@ -177,7 +177,7 @@ fun MissionListContent(
                         // Active Hero Mission Card
                         val activeMission = filteredMissions.firstOrNull {
                             val userM = state.userMissions[it.id]
-                            userM?.status == MissionStatus.ONGOING || it.id == "m1"
+                            userM?.status == MissionStatus.ONGOING
                         } ?: filteredMissions.firstOrNull()
 
                         activeMission?.let { mission ->
@@ -238,72 +238,10 @@ fun MissionListContent(
 
 @Composable
 fun TopHeaderUserRow() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "UMbloom",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = BotanicalGreen
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Default.Eco,
-                contentDescription = "Sprout",
-                tint = BotanicalGreen,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-
-        // Profile pill
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = FrostedWhite.copy(alpha = 0.92f),
-            border = BorderStroke(1.dp, HairlineBorder),
-            shadowElevation = 0.dp
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(SageMist),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = "Avatar",
-                        tint = BotanicalGreen,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "Level 2 • Sprout",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = CharcoalText,
-                        fontSize = 11.sp
-                    )
-                    Text(
-                        text = "730 XP",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MutedSlate,
-                        fontSize = 10.sp
-                    )
-                }
-            }
-        }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text("UMbloom", style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold, color = BotanicalGreen)
+        Text("Eco missions", style = MaterialTheme.typography.bodyMedium, color = MutedSlate)
     }
 }
 
@@ -345,7 +283,7 @@ fun StreakBanner(streakDays: Int) {
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "2 days until 7-day bonus • +100 XP",
+                            text = "Daily progress · $streakDays / 7 days",
                             style = MaterialTheme.typography.bodySmall,
                             color = MutedSlate,
                             fontSize = 11.sp

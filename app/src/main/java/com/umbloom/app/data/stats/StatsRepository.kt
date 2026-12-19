@@ -1,26 +1,38 @@
 package com.umbloom.app.data.stats
 
-import kotlinx.coroutines.delay
+import com.umbloom.app.data.remote.requireBackend
+import com.umbloom.app.data.remote.requireUserId
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-/** Shape matches the user's own profiles row: total_xp, total CO2 avoided, verified activities. */
+@Serializable
+data class GardenPosition(
+    @SerialName("plant_code") val code: String,
+    @SerialName("grid_x") val col: Int? = null,
+    @SerialName("grid_y") val row: Int? = null
+)
+
+@Serializable
 data class UserStats(
-    val totalXp: Int,
-    val co2AvoidedKg: Double,
-    val verifiedActivities: Int
+    @SerialName("total_xp") val totalXp: Int,
+    @SerialName("co2_avoided_kg") val co2AvoidedKg: Double,
+    @SerialName("verified_activities") val verifiedActivities: Int,
+    val garden: List<GardenPosition> = emptyList()
 )
 
 interface StatsRepository {
     suspend fun getStats(): UserStats
 }
 
-class FakeStatsRepository : StatsRepository {
+class SupabaseStatsRepository : StatsRepository {
     override suspend fun getStats(): UserStats {
-        delay(300) // pretend to load
-        return UserStats(totalXp = 130, co2AvoidedKg = 1.8, verifiedActivities = 4)
+        val client = requireBackend()
+        client.requireUserId()
+        return client.postgrest.rpc("get_my_dashboard_stats").decodeAs<UserStats>()
     }
 }
 
 object StatsRepositoryProvider {
-    // ONE-LINE SWAP: when the real tables are ready, change this to SupabaseStatsRepository(...)
-    val instance: StatsRepository = FakeStatsRepository()
+    val instance: StatsRepository = SupabaseStatsRepository()
 }

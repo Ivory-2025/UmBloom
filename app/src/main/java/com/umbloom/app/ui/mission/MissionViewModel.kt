@@ -20,7 +20,7 @@ data class MissionUiState(
     val errorMessage: String? = null,
     val missions: List<Mission> = emptyList(),
     val userMissions: Map<String, UserMission> = emptyMap(),
-    val streakDays: Int = 5,
+    val streakDays: Int = 0,
     val selectedCategory: MissionCategory? = null,
     val selectedCycle: MissionCycle? = null,
     val selectedMission: Mission? = null,

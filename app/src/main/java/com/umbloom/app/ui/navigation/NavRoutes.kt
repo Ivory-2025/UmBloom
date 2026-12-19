@@ -1,7 +1,7 @@
 package com.umbloom.app.ui.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFlorist
@@ -42,5 +42,5 @@ val bottomNavItems = listOf(
     BottomNavItem(Screen.Missions.route, "Missions", Icons.Default.Task),
     BottomNavItem(Screen.MyGarden.route, "Garden", Icons.Default.LocalFlorist),
     BottomNavItem(Screen.Leaderboard.route, "Ranks", Icons.Default.EmojiEvents),
-    BottomNavItem(Screen.AIAssistant.route, "AI Help", Icons.Default.AutoAwesome)
+    BottomNavItem(Screen.Profile.route, "Profile", Icons.Default.Person)
 )
