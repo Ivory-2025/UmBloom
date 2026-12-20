@@ -25,8 +25,23 @@ import com.umbloom.app.domain.REPLAY_ROUTES
 @Composable
 fun TrackingScreen(
     vm: TrackingViewModel = viewModel(),
-    missionId: String? = null
+    missionId: String? = null,
+    onDone: () -> Unit = {}
 ) {
+    val finished = vm.outcome
+    if (finished != null) {
+        WalkingResultScreen(
+            outcome = finished,
+            missionId = missionId,
+            isSubmitting = vm.isSubmitting,
+            receipt = vm.receipt,
+            error = vm.submissionError,
+            onSubmit = { if (missionId != null) vm.submit(missionId) },
+            onRetryWalk = { vm.resetOutcome() },
+            onDone = onDone
+        )
+        return
+    }
     val context = LocalContext.current
     val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     var query by remember { mutableStateOf("") }
@@ -149,19 +164,5 @@ fun TrackingScreen(
         }
 
         Text(vm.status)
-        vm.outcome?.let {
-            Text(
-                if (it.arrived) "Destination reached"
-                else "Walk ended before arrival"
-            )
-
-            Text("Distance: ${it.result.distanceM.toInt()} m")
-            Text("Duration: ${it.result.durationSec} s")
-            Text("Steps: ${it.steps}")
-
-            if (missionId != null && it.arrived) {
-                Text("Mission result ready for submission")
-            }
-        }
     }
 }

@@ -220,7 +220,9 @@ fun AppNavigation(
                         Text("← Back to campus map")
                     }
 
-                    com.umbloom.app.ui.tracking.TrackingScreen()
+                    com.umbloom.app.ui.tracking.TrackingScreen(
+                        onDone = { navController.popBackStack() }
+                    )
                 }
             }
 
@@ -273,7 +275,11 @@ fun AppNavigation(
                     }
 
                     com.umbloom.app.ui.tracking.TrackingScreen(
-                        missionId = missionId
+                        missionId = missionId,
+                        onDone = {
+                            missionViewModel.loadMissions()
+                            navController.popBackStack()
+                        }
                     )
                 }
             }
