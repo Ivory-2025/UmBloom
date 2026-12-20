@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFlorist
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Task
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.ui.graphics.vector.ImageVector
 
 sealed class Screen(val route: String) {
@@ -15,6 +16,7 @@ sealed class Screen(val route: String) {
     object Onboarding : Screen("onboarding")
     object Home : Screen("home")
     object CampusMap : Screen("campus_map")
+    object Profile : Screen("profile")
     object Tracking : Screen("tracking")
     object MissionTracking : Screen("mission_tracking/{missionId}") {
         fun createRoute(missionId: String) =
@@ -41,5 +43,6 @@ val bottomNavItems = listOf(
     BottomNavItem(Screen.Missions.route, "Missions", Icons.Default.Task),
     BottomNavItem(Screen.MyGarden.route, "Garden", Icons.Default.LocalFlorist),
     BottomNavItem(Screen.Leaderboard.route, "Ranks", Icons.Default.EmojiEvents),
-    BottomNavItem(Screen.AIAssistant.route, "AI Help", Icons.Default.AutoAwesome)
+    BottomNavItem(Screen.AIAssistant.route, "AI Help", Icons.Default.AutoAwesome),
+    BottomNavItem(Screen.Profile.route, "Profile", Icons.Default.Person)
 )

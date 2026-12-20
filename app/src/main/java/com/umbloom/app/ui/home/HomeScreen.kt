@@ -68,11 +68,13 @@ fun HomeScreen(
 
     HomeContent(state = state, onRetry = viewModel::load)
 
-    if (!sessionState.hasSeenIntro) {
+    if (sessionState.onboardingCompleted && !sessionState.hasSeenIntro) {
         WelcomeGardenDialog(
             userName = sessionState.userName.ifBlank { "Friend" },
             level = sessionState.level,
-            onDismiss = { sessionViewModel.finishIntro() }
+            onDismiss = {
+                sessionViewModel.finishIntro()
+            }
         )
     }
 }

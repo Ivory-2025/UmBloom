@@ -122,9 +122,11 @@ fun OnboardingScreen(
                                     sessionViewModel.completeOnboarding(
                                         userName = trimmedName,
                                         faculty = selectedFaculty!!.code,
-                                        residentialCollege = selectedCollege!!.code
+                                        residentialCollege = selectedCollege!!.code,
+                                        onSuccess = {
+                                            onOnboardingComplete()
+                                        }
                                     )
-                                    onOnboardingComplete()
                                 }
                             }
                         },

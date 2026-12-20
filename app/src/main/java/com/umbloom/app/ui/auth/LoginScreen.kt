@@ -1,37 +1,15 @@
+
 package com.umbloom.app.ui.auth
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Eco
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,28 +17,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.clickable
 import com.umbloom.app.ui.components.LoadingView
-import com.umbloom.app.ui.theme.BotanicalGreen
-import com.umbloom.app.ui.theme.HairlineBorder
-import com.umbloom.app.ui.theme.MutedSlate
-import com.umbloom.app.ui.theme.SageMist
-import com.umbloom.app.ui.theme.WarmCreamBg
+import com.umbloom.app.ui.theme.*
 
 @Composable
 fun LoginScreen(
     sessionViewModel: SessionViewModel,
     onLoginSuccess: () -> Unit,
-    onNavigateToSignUp: () -> Unit = {},
-    onForgotPassword: (String) -> Unit = {}
+    onNavigateToSignUp: () -> Unit = {}
 ) {
-    var email by remember { mutableStateOf("xinrou.architect@siswa.um.edu.my") }
-    var password by remember { mutableStateOf("password123") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    var showForgotDialog by remember { mutableStateOf(false) }
+    var resetEmail by remember { mutableStateOf("") }
 
     val state by sessionViewModel.uiState.collectAsState()
 
     if (state.isLoading) {
-        LoadingView(message = "Signing in to UmBloom...")
+        LoadingView(message = "Please wait...")
         return
     }
 
@@ -86,7 +61,7 @@ fun LoginScreen(
             ) {
                 Icon(
                     imageVector = Icons.Default.Eco,
-                    contentDescription = "UmBloom Eco Logo",
+                    contentDescription = "UMbloom Eco Logo",
                     tint = BotanicalGreen,
                     modifier = Modifier.size(40.dp)
                 )
@@ -100,7 +75,9 @@ fun LoginScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     color = BotanicalGreen
                 )
+
                 Spacer(modifier = Modifier.width(6.dp))
+
                 Icon(
                     imageVector = Icons.Default.Eco,
                     contentDescription = null,
@@ -120,14 +97,24 @@ fun LoginScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(HairlineBorder)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                colors = CardDefaults.cardColors(
+                    containerColor = Color.White
+                ),
+                border = CardDefaults.outlinedCardBorder(),
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = 0.dp
+                )
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(
+                    modifier = Modifier.padding(20.dp)
+                ) {
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it },
+                        onValueChange = {
+                            email = it
+                            sessionViewModel.clearError()
+                            sessionViewModel.clearSuccess()
+                        },
                         label = { Text("UM Siswa Email") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
@@ -142,7 +129,10 @@ fun LoginScreen(
 
                     OutlinedTextField(
                         value = password,
-                        onValueChange = { password = it },
+                        onValueChange = {
+                            password = it
+                            sessionViewModel.clearError()
+                        },
                         label = { Text("Password") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
@@ -154,7 +144,7 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -174,8 +164,24 @@ fun LoginScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = BotanicalGreen,
                             modifier = Modifier
-                                .clickable { onForgotPassword(email.trim()) }
-                                .padding(horizontal = 2.dp, vertical = 6.dp)
+                                .clickable {
+                                    resetEmail = email.trim()
+                                    showForgotDialog = true
+                                }
+                                .padding(
+                                    horizontal = 2.dp,
+                                    vertical = 6.dp
+                                )
+                        )
+                    }
+
+                    if (!state.successMessage.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = state.successMessage!!,
+                            color = BotanicalGreen,
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
 
@@ -183,11 +189,17 @@ fun LoginScreen(
 
                     Button(
                         onClick = {
-                            sessionViewModel.loginWithEmail(email, password)
-                            onLoginSuccess()
+                            sessionViewModel.loginWithEmail(
+                                email = email.trim(),
+                                pass = password,
+                                onSuccess = onLoginSuccess
+                            )
                         },
+                        enabled = !state.isLoading,
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BotanicalGreen),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BotanicalGreen
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
@@ -197,26 +209,6 @@ fun LoginScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            sessionViewModel.loginAsGuest()
-                            onLoginSuccess()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, HairlineBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                    ) {
-                        Text(
-                            text = "Continue as Guest Student",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BotanicalGreen
                         )
                     }
 
@@ -232,16 +224,73 @@ fun LoginScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MutedSlate
                         )
+
                         Text(
                             text = "Sign Up",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF1E88E5),
-                            modifier = Modifier.clickable { onNavigateToSignUp() }
+                            modifier = Modifier.clickable {
+                                onNavigateToSignUp()
+                            }
                         )
                     }
                 }
             }
         }
+    }
+
+    // Forgot Password Dialog
+    if (showForgotDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showForgotDialog = false
+            },
+            title = {
+                Text("Forgot Password?")
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "Enter your UM email. We will send you a password reset link."
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = resetEmail,
+                        onValueChange = {
+                            resetEmail = it
+                        },
+                        label = { Text("UM Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        sessionViewModel.sendPasswordResetEmail(resetEmail)
+                        showForgotDialog = false
+                    },
+                    enabled = resetEmail.isNotBlank()
+                ) {
+                    Text(
+                        text = "Send Reset Email",
+                        color = BotanicalGreen
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showForgotDialog = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
