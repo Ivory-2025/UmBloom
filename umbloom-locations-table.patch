@@ -1,0 +1,98 @@
+diff --git a/app/src/main/java/com/umbloom/app/data/Place.kt b/app/src/main/java/com/umbloom/app/data/Place.kt
+index b67d57b..fe73a88 100644
+--- a/app/src/main/java/com/umbloom/app/data/Place.kt
++++ b/app/src/main/java/com/umbloom/app/data/Place.kt
+@@ -1,6 +1,10 @@
+ package com.umbloom.app.data
+ 
+ import android.content.Context
++import com.umbloom.app.data.remote.requireBackend
++import io.github.jan.supabase.postgrest.postgrest
++import kotlinx.coroutines.CancellationException
++import kotlinx.serialization.Serializable
+ 
+ data class Place(
+     val code: String,
+@@ -10,7 +14,18 @@ data class Place(
+     val lng: Double
+ )
+ 
++/** One row of the Supabase `locations` table (lat/lng can be null there). */
++@Serializable
++private data class PlaceRow(
++    val code: String,
++    val name: String,
++    val type: String,
++    val lat: Double? = null,
++    val lng: Double? = null
++)
++
+ object PlaceRepository {
++    /** Offline copy bundled in the app (assets/locations.csv). */
+     fun load(context: Context): List<Place> =
+         context.assets.open("locations.csv").bufferedReader().useLines { lines ->
+             lines.drop(1).mapNotNull { line ->
+@@ -22,4 +37,19 @@ object PlaceRepository {
+                 else null
+             }.toList()
+         }
+-}
+\ No newline at end of file
++
++    /** Reads the `locations` table (FR2.1); falls back to the CSV if offline or empty. */
++    suspend fun loadWithFallback(context: Context): List<Place> = try {
++        requireBackend().postgrest["locations"].select().decodeList<PlaceRow>()
++            .mapNotNull { r ->
++                val lat = r.lat
++                val lng = r.lng
++                if (lat != null && lng != null) Place(r.code, r.name, r.type, lat, lng) else null
++            }
++            .ifEmpty { load(context) }
++    } catch (e: CancellationException) {
++        throw e
++    } catch (e: Exception) {
++        load(context)
++    }
++}
+diff --git a/app/src/main/java/com/umbloom/app/ui/map/MapScreen.kt b/app/src/main/java/com/umbloom/app/ui/map/MapScreen.kt
+index 5ea96c9..f1fc14f 100644
+--- a/app/src/main/java/com/umbloom/app/ui/map/MapScreen.kt
++++ b/app/src/main/java/com/umbloom/app/ui/map/MapScreen.kt
+@@ -29,7 +29,11 @@ import org.osmdroid.views.overlay.Marker
+ @Composable
+ fun MapScreen(onStartTracking: () -> Unit) {
+     val context = LocalContext.current
+-    val places = remember { PlaceRepository.load(context).filter { it.type != "campus" } }
++    // Start with the bundled CSV so markers show instantly, then refresh from the table.
++    var places by remember { mutableStateOf(PlaceRepository.load(context).filter { it.type != "campus" }) }
++    LaunchedEffect(Unit) {
++        places = PlaceRepository.loadWithFallback(context).filter { it.type != "campus" }
++    }
+     var myLocation by remember { mutableStateOf<GeoPoint?>(null) }
+     var granted by remember {
+         mutableStateOf(
+diff --git a/app/src/main/java/com/umbloom/app/ui/tracking/TrackingViewModel.kt b/app/src/main/java/com/umbloom/app/ui/tracking/TrackingViewModel.kt
+index c45ecd6..1d456d2 100644
+--- a/app/src/main/java/com/umbloom/app/ui/tracking/TrackingViewModel.kt
++++ b/app/src/main/java/com/umbloom/app/ui/tracking/TrackingViewModel.kt
+@@ -34,8 +34,18 @@ data class SessionOutcome(
+ 
+ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
+ 
+-    val places: List<Place> = PlaceRepository.load(app)
+-        .filter { it.type != "bus_stop" && it.type != "campus" }
++    // Destinations for the picker: start from the bundled CSV, then refresh from the table.
++    var places by mutableStateOf(destinations(PlaceRepository.load(app)))
++        private set
++
++    init {
++        viewModelScope.launch {
++            places = destinations(PlaceRepository.loadWithFallback(getApplication()))
++        }
++    }
++
++    private fun destinations(all: List<Place>) =
++        all.filter { it.type != "bus_stop" && it.type != "campus" }
+ 
+     var selectedPlace by mutableStateOf<Place?>(null)
+     var selectedRoute by mutableStateOf(REPLAY_ROUTES.first())

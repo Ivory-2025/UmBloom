@@ -34,8 +34,18 @@ data class SessionOutcome(
 
 class TrackingViewModel(app: Application) : AndroidViewModel(app) {
 
-    val places: List<Place> = PlaceRepository.load(app)
-        .filter { it.type != "bus_stop" && it.type != "campus" }
+    // Destinations for the picker: start from the bundled CSV, then refresh from the table.
+    var places by mutableStateOf(destinations(PlaceRepository.load(app)))
+        private set
+
+    init {
+        viewModelScope.launch {
+            places = destinations(PlaceRepository.loadWithFallback(getApplication()))
+        }
+    }
+
+    private fun destinations(all: List<Place>) =
+        all.filter { it.type != "bus_stop" && it.type != "campus" }
 
     var selectedPlace by mutableStateOf<Place?>(null)
     var selectedRoute by mutableStateOf(REPLAY_ROUTES.first())

@@ -48,7 +48,13 @@ import com.umbloom.app.ui.garden.GardenScreen
 import com.umbloom.app.ui.assistant.AssistantScreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
 import com.umbloom.app.ui.theme.BotanicalGreen
 import com.umbloom.app.ui.theme.HairlineBorder
 import com.umbloom.app.ui.theme.InactiveTab
@@ -66,21 +72,68 @@ fun AppNavigation(
     val currentRoute = navBackStackEntry?.destination?.route
 
     val mainRoutes = bottomNavItems.map { it.route }
-    val showBottomBar = sessionState.isLoggedIn &&
-            (currentRoute in mainRoutes || currentRoute == Screen.AIAssistant.route)
-    val showAssistantButton = sessionState.isLoggedIn && currentRoute in mainRoutes
+    val showTopBar = sessionState.isLoggedIn &&
+        (currentRoute in mainRoutes || currentRoute in secondaryRoutes)
+    val showBottomBar = showTopBar || (sessionState.isLoggedIn && currentRoute == Screen.AIAssistant.route)
+
+    fun openSecondary(route: String) {
+        if (currentRoute != route) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     Scaffold(
         containerColor = WarmCreamBg,
-        floatingActionButton = {
-            if (showAssistantButton) {
-                ExtendedFloatingActionButton(
-                    onClick = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } },
-                    icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                    text = { Text("AI Help") },
-                    containerColor = BotanicalGreen,
-                    contentColor = Color.White
-                )
+        topBar = {
+            if (showTopBar) {
+                Column {
+                    Surface(color = Color.White.copy(alpha = 0.95f)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .height(48.dp)
+                                .padding(start = 16.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "UMbloom",
+                                modifier = Modifier.weight(1f),
+                                color = BotanicalGreen,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp
+                            )
+                            IconButton(onClick = { openSecondary(Screen.Leaderboard.route) }) {
+                                Icon(
+                                    Icons.Default.EmojiEvents,
+                                    contentDescription = "Leaderboard",
+                                    tint = if (currentRoute == Screen.Leaderboard.route) BotanicalGreen else InactiveTab
+                                )
+                            }
+                            IconButton(onClick = {
+                                navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true }
+                            }) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = "AI Help",
+                                    tint = InactiveTab
+                                )
+                            }
+                            IconButton(onClick = { openSecondary(Screen.Profile.route) }) {
+                                Icon(
+                                    Icons.Default.Person,
+                                    contentDescription = "Profile",
+                                    tint = if (currentRoute == Screen.Profile.route) BotanicalGreen else InactiveTab
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+                }
             }
         },
         bottomBar = {

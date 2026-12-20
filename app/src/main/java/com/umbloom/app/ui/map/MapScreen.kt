@@ -29,7 +29,11 @@ import org.osmdroid.views.overlay.Marker
 @Composable
 fun MapScreen(onStartTracking: () -> Unit) {
     val context = LocalContext.current
-    val places = remember { PlaceRepository.load(context).filter { it.type != "campus" } }
+    // Start with the bundled CSV so markers show instantly, then refresh from the table.
+    var places by remember { mutableStateOf(PlaceRepository.load(context).filter { it.type != "campus" }) }
+    LaunchedEffect(Unit) {
+        places = PlaceRepository.loadWithFallback(context).filter { it.type != "campus" }
+    }
     var myLocation by remember { mutableStateOf<GeoPoint?>(null) }
     var granted by remember {
         mutableStateOf(

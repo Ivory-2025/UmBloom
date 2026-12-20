@@ -36,11 +36,16 @@ data class BottomNavItem(
     val icon: ImageVector
 )
 
+// Core gameplay loop only: 4 tabs keeps labels readable and thumb-friendly.
 val bottomNavItems = listOf(
     BottomNavItem(Screen.Home.route, "Home", Icons.Default.Home),
     BottomNavItem(Screen.CampusMap.route, "Map", Icons.Default.Map),
     BottomNavItem(Screen.Missions.route, "Missions", Icons.Default.Task),
-    BottomNavItem(Screen.MyGarden.route, "Garden", Icons.Default.LocalFlorist),
-    BottomNavItem(Screen.Leaderboard.route, "Ranks", Icons.Default.EmojiEvents),
-    BottomNavItem(Screen.Profile.route, "Profile", Icons.Default.Person)
+    BottomNavItem(Screen.MyGarden.route, "Garden", Icons.Default.LocalFlorist)
+)
+
+// Secondary destinations live in the top bar (Ranks, Profile, AI Help) instead of the bottom bar.
+val secondaryRoutes = listOf(
+    Screen.Leaderboard.route,
+    Screen.Profile.route
 )

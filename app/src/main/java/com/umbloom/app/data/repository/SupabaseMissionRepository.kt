@@ -30,7 +30,7 @@ class SupabaseMissionRepository : MissionRepository {
         val client = requireBackend()
         client.requireUserId()
         client.postgrest.rpc("start_mission", buildJsonObject { put("p_mission_id", missionId) })
-            .decodeSingle<UserMission>()
+            .decodeAs<UserMission>()
     }
 
     override fun getUserStreak(userId: String): Flow<Int> = flow {
