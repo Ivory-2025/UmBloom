@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,15 +41,17 @@ import com.umbloom.app.ui.auth.SessionViewModel
 import com.umbloom.app.ui.mission.MissionDetailScreen
 import com.umbloom.app.ui.mission.MissionListScreen
 import com.umbloom.app.ui.mission.MissionViewModel
-import com.umbloom.app.ui.placeholders.AIAssistantScreen
-import com.umbloom.app.ui.placeholders.CampusMapScreen
-import com.umbloom.app.ui.placeholders.HomeScreen
-import com.umbloom.app.ui.placeholders.LeaderboardScreen
-import com.umbloom.app.ui.placeholders.MyGardenScreen
+import com.umbloom.app.ui.leaderboard.LeaderboardScreen
+import com.umbloom.app.ui.garden.GardenScreen
+import com.umbloom.app.ui.assistant.AssistantScreen
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.ExtendedFloatingActionButton
 import com.umbloom.app.ui.theme.BotanicalGreen
 import com.umbloom.app.ui.theme.HairlineBorder
 import com.umbloom.app.ui.theme.InactiveTab
 import com.umbloom.app.ui.theme.WarmCreamBg
+import com.umbloom.app.ui.home.HomeScreen
 
 @Composable
 fun AppNavigation(
@@ -60,10 +64,23 @@ fun AppNavigation(
     val currentRoute = navBackStackEntry?.destination?.route
 
     val mainRoutes = bottomNavItems.map { it.route }
-    val showBottomBar = sessionState.isLoggedIn && currentRoute in mainRoutes
+    val showBottomBar = sessionState.isLoggedIn &&
+        (currentRoute in mainRoutes || currentRoute == Screen.AIAssistant.route)
+    val showAssistantButton = sessionState.isLoggedIn && currentRoute in mainRoutes
 
     Scaffold(
         containerColor = WarmCreamBg,
+        floatingActionButton = {
+            if (showAssistantButton) {
+                ExtendedFloatingActionButton(
+                    onClick = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } },
+                    icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                    text = { Text("AI Help") },
+                    containerColor = BotanicalGreen,
+                    contentColor = Color.White
+                )
+            }
+        },
         bottomBar = {
             if (showBottomBar) {
                 Column {
@@ -147,6 +164,12 @@ fun AppNavigation(
                 )
             }
 
+            composable(Screen.Profile.route) {
+                com.umbloom.app.ui.profile.ProfileScreen(
+                    sessionViewModel = sessionViewModel
+                )
+            }
+
             composable(Screen.SignUp.route) {
                 com.umbloom.app.ui.auth.SignUpScreen(
                     sessionViewModel = sessionViewModel,
@@ -165,16 +188,19 @@ fun AppNavigation(
                 OnboardingScreen(
                     sessionViewModel = sessionViewModel,
                     onOnboardingComplete = {
-                        navController.navigate(Screen.Missions.route) {
-                            popUpTo(Screen.Onboarding.route) { inclusive = true }
+                        navController.navigate(Screen.Home.route) {
+                            popUpTo(Screen.Onboarding.route) {
+                                inclusive = true
+                            }
                         }
                     }
                 )
             }
 
             composable(Screen.Home.route) {
-                com.umbloom.app.ui.home.HomeScreen(
-                    sessionViewModel = sessionViewModel
+                HomeScreen(
+                    sessionViewModel = sessionViewModel,
+                    onOpenMissions = { navController.navigate(Screen.Missions.route) { launchSingleTop = true } }
                 )
             }
 
@@ -194,7 +220,9 @@ fun AppNavigation(
                         Text("← Back to campus map")
                     }
 
-                    com.umbloom.app.ui.tracking.TrackingScreen()
+                    com.umbloom.app.ui.tracking.TrackingScreen(
+                        onDone = { navController.popBackStack() }
+                    )
                 }
             }
 
@@ -208,7 +236,7 @@ fun AppNavigation(
             }
 
             composable(Screen.MyGarden.route) {
-                MyGardenScreen()
+                GardenScreen()
             }
 
             composable(Screen.Leaderboard.route) {
@@ -216,7 +244,7 @@ fun AppNavigation(
             }
 
             composable(Screen.AIAssistant.route) {
-                AIAssistantScreen()
+                AssistantScreen(onBack = { navController.popBackStack() })
             }
 
             composable(
@@ -247,7 +275,11 @@ fun AppNavigation(
                     }
 
                     com.umbloom.app.ui.tracking.TrackingScreen(
-                        missionId = missionId
+                        missionId = missionId,
+                        onDone = {
+                            missionViewModel.loadMissions()
+                            navController.popBackStack()
+                        }
                     )
                 }
             }

@@ -89,7 +89,7 @@ fun MissionDetailScreen(
         viewModel.selectMission(missionId)
     }
 
-    val mission = state.selectedMission
+    val mission = state.missions.find { it.id == missionId }
     val userMission = mission?.let { state.userMissions[it.id] }
     val status = userMission?.status ?: MissionStatus.AVAILABLE
 
@@ -301,7 +301,9 @@ fun MissionDetailScreen(
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 val progress = userMission?.progress ?: 0.0
-                                val progressRatio = (progress / mission.targetAmount).coerceIn(0.0, 1.0).toFloat()
+                                val progressRatio = if (mission.targetAmount > 0) {
+                                    (progress / mission.targetAmount).coerceIn(0.0, 1.0).toFloat()
+                                } else 0f
 
                                 if (status != MissionStatus.AVAILABLE) {
                                     Row(
@@ -377,17 +379,24 @@ fun MissionDetailScreen(
 
                         // Start / Action Button
                         val isStarting = state.startingMissionId == mission.id
+                        val supportsWalking = mission.category == MissionCategory.WALKING
+                        if (!supportsWalking && status != MissionStatus.COMPLETED) {
+                            Text("Tracking for this mission type is not available here.")
+                        }
+                        state.errorMessage?.let { Text(it, color = CoralRed) }
 
                         Button(
                             onClick = {
-                                if (status == MissionStatus.AVAILABLE) {
+                                if (status == MissionStatus.ONGOING) {
+                                    onMissionStarted()
+                                } else if (status == MissionStatus.AVAILABLE) {
                                     viewModel.startMission(
                                         missionId = mission.id,
                                         onStarted = onMissionStarted
                                     )
                                 }
                             },
-                            enabled = status == MissionStatus.AVAILABLE && !isStarting,
+                            enabled = supportsWalking && (status == MissionStatus.AVAILABLE || status == MissionStatus.ONGOING) && !isStarting,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
@@ -420,7 +429,7 @@ fun MissionDetailScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 val btnText = when (status) {
                                     MissionStatus.AVAILABLE -> "Start Mission"
-                                    MissionStatus.ONGOING -> "Mission Ongoing"
+                                    MissionStatus.ONGOING -> "Resume Walking Mission"
                                     MissionStatus.COMPLETED -> "Completed"
                                     MissionStatus.REJECTED -> "Mission Rejected"
                                 }
