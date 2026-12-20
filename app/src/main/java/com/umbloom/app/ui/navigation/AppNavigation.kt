@@ -19,6 +19,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ import androidx.navigation.navArgument
 import com.umbloom.app.ui.auth.LoginScreen
 import com.umbloom.app.ui.auth.OnboardingScreen
 import com.umbloom.app.ui.auth.SessionViewModel
+import com.umbloom.app.ui.components.LoadingView
 import com.umbloom.app.ui.mission.MissionDetailScreen
 import com.umbloom.app.ui.mission.MissionListScreen
 import com.umbloom.app.ui.mission.MissionViewModel
@@ -65,7 +67,7 @@ fun AppNavigation(
 
     val mainRoutes = bottomNavItems.map { it.route }
     val showBottomBar = sessionState.isLoggedIn &&
-        (currentRoute in mainRoutes || currentRoute == Screen.AIAssistant.route)
+            (currentRoute in mainRoutes || currentRoute == Screen.AIAssistant.route)
     val showAssistantButton = sessionState.isLoggedIn && currentRoute in mainRoutes
 
     Scaffold(
@@ -143,7 +145,37 @@ fun AppNavigation(
             }
         }
     ) { innerPadding ->
-        val startDestination = if (sessionState.isLoggedIn) Screen.Onboarding.route else Screen.Login.route
+        // Wait until Supabase has restored (or not found) a saved session, so a signed-in user
+        // is not flashed the login screen on every app start.
+        if (sessionState.isRestoringSession) {
+            LoadingView(
+                modifier = Modifier.padding(innerPadding),
+                message = "Restoring your session..."
+            )
+            return@Scaffold
+        }
+
+        val startDestination = when {
+            !sessionState.isLoggedIn -> Screen.Login.route
+            sessionState.needsOnboarding -> Screen.Onboarding.route
+            else -> Screen.Home.route
+        }
+
+        // React to sign-in / sign-out that happens after the first screen is shown.
+        LaunchedEffect(sessionState.isLoggedIn) {
+            val route = navController.currentDestination?.route
+            val onAuthScreen = route == Screen.Login.route || route == Screen.SignUp.route
+            if (!sessionState.isLoggedIn && !onAuthScreen) {
+                navController.navigate(Screen.Login.route) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+            } else if (sessionState.isLoggedIn && onAuthScreen) {
+                val target = if (sessionState.needsOnboarding) Screen.Onboarding.route else Screen.Home.route
+                navController.navigate(target) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+            }
+        }
 
         NavHost(
             navController = navController,
@@ -153,11 +185,6 @@ fun AppNavigation(
             composable(Screen.Login.route) {
                 LoginScreen(
                     sessionViewModel = sessionViewModel,
-                    onLoginSuccess = {
-                        navController.navigate(Screen.Missions.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
-                        }
-                    },
                     onNavigateToSignUp = {
                         navController.navigate(Screen.SignUp.route)
                     }
@@ -173,10 +200,10 @@ fun AppNavigation(
             composable(Screen.SignUp.route) {
                 com.umbloom.app.ui.auth.SignUpScreen(
                     sessionViewModel = sessionViewModel,
+                    // Only called when email confirmation is on: go back to Login, which shows
+                    // "check your inbox". If a session was created, the LaunchedEffect above moves on.
                     onSignUpSuccess = {
-                        navController.navigate(Screen.Onboarding.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
-                        }
+                        navController.popBackStack(Screen.Login.route, inclusive = false)
                     },
                     onBackToLogin = {
                         navController.popBackStack()

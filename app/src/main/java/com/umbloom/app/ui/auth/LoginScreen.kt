@@ -50,12 +50,10 @@ import com.umbloom.app.ui.theme.WarmCreamBg
 @Composable
 fun LoginScreen(
     sessionViewModel: SessionViewModel,
-    onLoginSuccess: () -> Unit,
-    onNavigateToSignUp: () -> Unit = {},
-    onForgotPassword: (String) -> Unit = {}
+    onNavigateToSignUp: () -> Unit = {}
 ) {
-    var email by remember { mutableStateOf("xinrou.architect@siswa.um.edu.my") }
-    var password by remember { mutableStateOf("password123") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
 
     val state by sessionViewModel.uiState.collectAsState()
 
@@ -162,8 +160,12 @@ fun LoginScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = state.errorMessage ?: "",
-                            color = MaterialTheme.colorScheme.error,
+                            text = state.errorMessage ?: state.infoMessage ?: "",
+                            color = if (state.errorMessage != null) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                BotanicalGreen
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
@@ -174,7 +176,7 @@ fun LoginScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = BotanicalGreen,
                             modifier = Modifier
-                                .clickable { onForgotPassword(email.trim()) }
+                                .clickable { sessionViewModel.sendPasswordReset(email) }
                                 .padding(horizontal = 2.dp, vertical = 6.dp)
                         )
                     }
@@ -182,10 +184,8 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Button(
-                        onClick = {
-                            sessionViewModel.loginWithEmail(email, password)
-                            onLoginSuccess()
-                        },
+                        // Navigation happens in AppNavigation once Supabase reports a session.
+                        onClick = { sessionViewModel.loginWithEmail(email, password) },
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = BotanicalGreen),
                         modifier = Modifier
@@ -201,24 +201,6 @@ fun LoginScreen(
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            sessionViewModel.loginAsGuest()
-                            onLoginSuccess()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, HairlineBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                    ) {
-                        Text(
-                            text = "Continue as Guest Student",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BotanicalGreen
-                        )
-                    }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
