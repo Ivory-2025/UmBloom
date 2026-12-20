@@ -9,10 +9,35 @@ jobs:
   keep-alive:
     runs-on: ubuntu-latest
 
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+
     steps:
       - name: Send request to Supabase
         run: |
-          curl --fail --silent --show-error \
-            "${{ secrets.SUPABASE_URL }}/rest/v1/" \
-            -H "apikey: ${{ secrets.SUPABASE_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_KEY }}"
+          set -euo pipefail
+
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "Supabase secrets are missing!"
+            exit 1
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}"
+          ENDPOINT="${BASE_URL}/rest/v1/locations?select=*&limit=1"
+          BODY_FILE="$(mktemp)"
+
+          status=$(curl -sS -o "$BODY_FILE" -w "%{http_code}" \
+            "$ENDPOINT" \
+            -H "apikey: $SUPABASE_KEY")
+
+          echo "HTTP status: $status"
+
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            echo "Supabase keep-alive request failed!"
+            head -c 500 "$BODY_FILE"
+            echo ""
+            exit 1
+          fi
+
+          echo "Supabase keep-alive request successful!"
