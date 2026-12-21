@@ -110,6 +110,11 @@ fun ProfileScreen(
                 StatCard("Verified Activities", "${state.stats.verifiedActivities}")
             }
         }
+        HorizontalDivider()
+        // AppNavigation returns to Login when the session ends.
+        OutlinedButton(onClick = { sessionViewModel.logout() }, modifier = Modifier.fillMaxWidth()) {
+            Text("Sign out")
+        }
     }
 }
 

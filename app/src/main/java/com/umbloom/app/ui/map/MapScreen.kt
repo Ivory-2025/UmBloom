@@ -27,7 +27,7 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 
 @Composable
-fun MapScreen(onStartTracking: () -> Unit) {
+fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
     val context = LocalContext.current
     // Start with the bundled CSV so markers show instantly, then refresh from the table.
     var places by remember { mutableStateOf(PlaceRepository.load(context).filter { it.type != "campus" }) }
@@ -136,13 +136,12 @@ fun MapScreen(onStartTracking: () -> Unit) {
             }
         }
 
-        Button(
-            onClick = onStartTracking,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(16.dp)
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Track a walk")
+            Button(onClick = onScanShuttle) { Text("Scan shuttle QR") }
+            Button(onClick = onStartTracking) { Text("Track a walk") }
         }
 
         Button(

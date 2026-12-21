@@ -19,9 +19,9 @@ until the app's sign-in flow is connected to Supabase.
 ## Assistant contract
 
 The Android client calls the Supabase Edge Function `ask-assistant` with
-`{"question":"..."}` and expects `{"answer":"..."}`. The function and
-verified campus context are not included in this repository. The team must
-provide and deploy them before AI Help can return answers.
+`{"question":"..."}` and expects `{"answer":"..."}`. The function is in
+`supabase/functions/ask-assistant` and answers only from the `campus_facts`
+table, with a per-user daily limit (`ai_usage`). See `docs/week10-fixes.md`.
 
 ## Verification
 

@@ -288,8 +288,15 @@ fun AppNavigation(
                 com.umbloom.app.ui.map.MapScreen(
                     onStartTracking = {
                         navController.navigate(Screen.Tracking.route)
+                    },
+                    onScanShuttle = {
+                        navController.navigate(Screen.ShuttleCheckIn.route)
                     }
                 )
+            }
+
+            composable(Screen.ShuttleCheckIn.route) {
+                com.umbloom.app.ui.checkin.QrScanScreen(onDone = { navController.popBackStack() })
             }
 
             composable(Screen.Tracking.route) {

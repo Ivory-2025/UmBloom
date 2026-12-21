@@ -1,22 +1,30 @@
 -- ============================================================
 -- UMbloom M4: submit_activity.sql
--- Streak: profiles.streak_days, computed from activities.created_at (MYT)
--- profiles PK is `id` (not user_id). No last_activity_date column.
+-- Verifies a walk -> duplicate / daily cap -> inserts the activity ->
+-- updates the streak -> calls award_xp -> returns one merged JSON object.
+--
+-- Security: the signed-in user comes from auth.uid(), never from the app,
+-- so nobody can submit activities for another user. Only signed-in users
+-- can call it. Streak: profiles.streak_days, by Malaysia date (MYT).
 -- ============================================================
 
-create or replace function submit_activity(
-  p_user_id uuid,
+-- The old version took p_user_id from the app. Remove it so it cannot be called.
+drop function if exists public.submit_activity(uuid, uuid, text, numeric, numeric, numeric, int);
+
+create or replace function public.submit_activity(
   p_mission_id uuid,
-  p_type text,              -- 'walking' or 'shuttle_bus'
+  p_type text,              -- only 'walking' here; shuttle rides use checkin_bus
   p_distance_m numeric,
   p_duration_s numeric,
   p_speed_kmh numeric,
   p_steps int
-) returns json
+) returns jsonb
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
+  v_user_id uuid := auth.uid();
   v_rule verification_rules;
   v_dup int;
   v_today int;
@@ -24,92 +32,105 @@ declare
   v_xp int;
   v_activity_id uuid;
   v_current_streak int;
-  v_streak_updated boolean := false;
   v_today_myt date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
-  v_xp_result json;
+  v_xp_result jsonb;
 begin
-  -- 1. Load active verification rule
-  select * into v_rule from verification_rules where is_active = true limit 1;
-
-  -- 2. Verification checks
-  if p_steps < v_rule.min_steps then
-    return json_build_object('accepted', false, 'reason', 'zero_steps');
+  if v_user_id is null then
+    raise exception 'not signed in' using errcode = '42501';
   end if;
-  if p_speed_kmh > v_rule.max_speed_kmh then
-    return json_build_object('accepted', false, 'reason', 'car_speed');
+
+  if p_type is distinct from 'walking' then
+    return jsonb_build_object('accepted', false, 'reason', 'unsupported_type');
+  end if;
+
+  if p_distance_m is null or p_duration_s is null or p_speed_kmh is null or p_steps is null
+     or p_distance_m < 0 or p_duration_s <= 0 or p_speed_kmh < 0 or p_steps < 0 then
+    return jsonb_build_object('accepted', false, 'reason', 'invalid_input');
+  end if;
+
+  -- 1. Load the active verification rule
+  select * into v_rule from verification_rules where is_active = true limit 1;
+  if not found then
+    raise exception 'no active verification rule';
+  end if;
+
+  -- 2. Verification checks. The speed is also recomputed from distance and time,
+  --    so a wrong p_speed_kmh from the app cannot hide a car trip.
+  if p_steps < v_rule.min_steps then
+    return jsonb_build_object('accepted', false, 'reason', 'zero_steps');
+  end if;
+  if greatest(p_speed_kmh, p_distance_m / p_duration_s * 3.6) > v_rule.max_speed_kmh then
+    return jsonb_build_object('accepted', false, 'reason', 'car_speed');
   end if;
   if p_distance_m < v_rule.min_distance_m or p_duration_s < v_rule.min_duration_s then
-    return json_build_object('accepted', false, 'reason', 'too_short');
+    return jsonb_build_object('accepted', false, 'reason', 'too_short');
   end if;
 
   -- 3. Duplicate protection (same user + same type within 30 minutes)
   select count(*) into v_dup from activities
-  where user_id = p_user_id
+  where user_id = v_user_id
     and type = p_type
     and created_at > now() - interval '30 minutes';
   if v_dup > 0 then
-    return json_build_object('accepted', false, 'reason', 'duplicate');
+    return jsonb_build_object('accepted', false, 'reason', 'duplicate');
   end if;
 
-  -- 4. Daily cap (max 3 accepted activities per day, MYT)
+  -- 4. Daily cap (max 3 accepted activities per Malaysia day)
   select count(*) into v_today from activities
-  where user_id = p_user_id
+  where user_id = v_user_id
     and accepted = true
-    and created_at::date = current_date;
+    and (created_at at time zone 'Asia/Kuala_Lumpur')::date = v_today_myt;
   if v_today >= 3 then
-    return json_build_object('accepted', false, 'reason', 'daily_cap');
+    return jsonb_build_object('accepted', false, 'reason', 'daily_cap');
   end if;
 
-  -- 5. Calculate CO2 saved and XP
+  -- 5. CO2 saved and XP
   v_co2 := (p_distance_m / 1000.0) * 0.17;
-  v_xp  := case when p_type = 'walking' then 30 else 25 end;
+  v_xp  := 30;
 
-  -- 6. Insert activity row FIRST (Winny reads distance + CO2 from this row)
+  -- 6. Insert the activity row first (award_xp reads distance and CO2 from it)
   insert into activities (
     user_id, mission_id, type, distance_m, duration_s,
     speed_kmh, steps, co2_saved_kg, xp_awarded, accepted, created_at
   ) values (
-    p_user_id, p_mission_id, p_type, p_distance_m, p_duration_s,
+    v_user_id, p_mission_id, p_type, p_distance_m, p_duration_s,
     p_speed_kmh, p_steps, v_co2, v_xp, true, now()
   ) returning activity_id into v_activity_id;
 
-  -- 7. Update streak on profiles BEFORE award_xp
+  -- 7. Update the streak before award_xp (badges read streak_days)
   update profiles
   set streak_days = case
         when exists (
           select 1 from activities
-          where user_id = p_user_id
-            and accepted = true
-            and activity_id <> v_activity_id
+          where user_id = v_user_id and accepted = true and activity_id <> v_activity_id
             and (created_at at time zone 'Asia/Kuala_Lumpur')::date = v_today_myt
         ) then streak_days
         when exists (
           select 1 from activities
-          where user_id = p_user_id
-            and accepted = true
-            and activity_id <> v_activity_id
+          where user_id = v_user_id and accepted = true and activity_id <> v_activity_id
             and (created_at at time zone 'Asia/Kuala_Lumpur')::date = v_today_myt - 1
         ) then streak_days + 1
         else 1
       end,
       updated_at = now()
-  where id = p_user_id
+  where id = v_user_id
   returning streak_days into v_current_streak;
 
-  v_streak_updated := true;
+  -- 8. award_xp (only this function and checkin_bus call it)
+  v_xp_result := award_xp(v_user_id, v_activity_id, v_xp);
 
-  -- 8. Call award_xp (only submit_activity calls this)
-  v_xp_result := award_xp(p_user_id, v_activity_id, v_xp);
-
-  -- 9. Return merged JSON
-  return json_build_object(
+  -- 9. One merged JSON object (jsonb, because json has no || operator)
+  return jsonb_build_object(
     'accepted', true,
     'reason', null,
     'activity_id', v_activity_id,
     'co2_saved_kg', v_co2,
     'xp_awarded', v_xp,
     'streak_days', v_current_streak,
-    'streak_updated', v_streak_updated
+    'streak_updated', true
   ) || v_xp_result;
 end;
 $$;
+
+revoke execute on function public.submit_activity(uuid, text, numeric, numeric, numeric, int) from public, anon;
+grant  execute on function public.submit_activity(uuid, text, numeric, numeric, numeric, int) to authenticated;

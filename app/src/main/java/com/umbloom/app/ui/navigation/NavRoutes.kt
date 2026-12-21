@@ -16,6 +16,7 @@ sealed class Screen(val route: String) {
     object Home : Screen("home")
     object CampusMap : Screen("campus_map")
     object Tracking : Screen("tracking")
+    object ShuttleCheckIn : Screen("shuttle_checkin")
     object Profile : Screen("profile")
     object MissionTracking : Screen("mission_tracking/{missionId}") {
         fun createRoute(missionId: String) =

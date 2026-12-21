@@ -79,8 +79,13 @@ class SessionViewModel : ViewModel() {
                     is SessionStatus.Initializing -> {
                         _uiState.update { it.copy(isRestoringSession = true) }
                     }
+                    is SessionStatus.RefreshFailure -> {
+                        // Usually no internet while the token refreshes. Keep the user signed in;
+                        // supabase-kt retries the refresh by itself when the connection is back.
+                        _uiState.update { it.copy(isRestoringSession = false) }
+                    }
                     else -> {
-                        // NotAuthenticated (never signed in, signed out) or RefreshFailure.
+                        // NotAuthenticated: never signed in, or signed out.
                         _uiState.value = SessionUiState(
                             isRestoringSession = false,
                             infoMessage = _uiState.value.infoMessage,

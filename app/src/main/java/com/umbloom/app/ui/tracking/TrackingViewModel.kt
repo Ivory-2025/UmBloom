@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.umbloom.app.BuildConfig
 import com.umbloom.app.data.Place
 import com.umbloom.app.data.activity.ActivityReceipt
 import com.umbloom.app.data.activity.WalkingActivityRepository
@@ -152,8 +153,11 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun submit(missionId: String) {
         val finished = outcome ?: return
-        if (isSubmitting || receipt != null || !finished.arrived || finished.replayed ||
-            !finished.stepsAvailable || finished.result.durationSec <= 0 || missionId.isBlank()
+        // Replays can be submitted in debug builds only (evening tests and the demo video).
+        val replayBlocked = finished.replayed && !BuildConfig.DEBUG
+        val stepsOk = finished.stepsAvailable || finished.replayed
+        if (isSubmitting || receipt != null || !finished.arrived || replayBlocked ||
+            !stepsOk || finished.result.durationSec <= 0 || missionId.isBlank()
         ) return
         viewModelScope.launch {
             isSubmitting = true
