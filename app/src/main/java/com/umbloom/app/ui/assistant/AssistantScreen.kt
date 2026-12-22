@@ -6,21 +6,27 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.umbloom.app.data.assistant.AssistantRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private data class ChatMessage(val text: String, val fromUser: Boolean)
+private data class ChatMessage(val text: String, val fromUser: Boolean, val mapUrl: String? = null)
 
 @Composable
 fun AssistantScreen(onBack: () -> Unit) {
     val repository = remember { AssistantRepository() }
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    fun openLink(url: String) {
+        runCatching { uriHandler.openUri(url) }
+            .onFailure { error = "No app on this phone can open the map." }
+    }
     Column(
         Modifier.fillMaxSize().imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -33,7 +39,7 @@ fun AssistantScreen(onBack: () -> Unit) {
         LazyColumn(Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Text("Ask about campus sustainability or transport.",
+                Text("Ask about campus sustainability or transport, or the walking route between two places.",
                     style = MaterialTheme.typography.bodyMedium)
             }
             items(messages) { message ->
@@ -47,6 +53,14 @@ fun AssistantScreen(onBack: () -> Unit) {
                         Text(if (message.fromUser) "You" else "Eco Assistant",
                             style = MaterialTheme.typography.labelMedium)
                         Text(message.text)
+                        message.mapUrl?.let { url ->
+                            Row {
+                                TextButton(onClick = { openLink(url) }) { Text("See route on map") }
+                                TextButton(onClick = { openLink("https://www.openstreetmap.org/fixthemap") }) {
+                                    Text("Report map error")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -66,7 +80,8 @@ fun AssistantScreen(onBack: () -> Unit) {
                 messages.add(ChatMessage(question, true))
                 scope.launch {
                     try {
-                        messages.add(ChatMessage(repository.ask(question), false))
+                        val reply = repository.ask(question)
+                        messages.add(ChatMessage(reply.answer, false, reply.mapUrl))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

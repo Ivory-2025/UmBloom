@@ -4,23 +4,28 @@ import com.umbloom.app.data.remote.requireBackend
 import com.umbloom.app.data.remote.requireUserId
 import io.github.jan.supabase.functions.functions
 import io.ktor.client.statement.bodyAsText
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/** [mapUrl] is set when the answer is a walking route that can be opened on a map. */
 @Serializable
-private data class AssistantReply(val answer: String)
+data class AssistantReply(
+    val answer: String,
+    @SerialName("map_url") val mapUrl: String? = null
+)
 
 class AssistantRepository {
-    suspend fun ask(question: String): String {
+    suspend fun ask(question: String): AssistantReply {
         val client = requireBackend()
         client.requireUserId()
         val response = client.functions.invoke("ask-assistant", body = buildJsonObject {
             put("question", question)
         })
         return Json { ignoreUnknownKeys = true }
-            .decodeFromString<AssistantReply>(response.bodyAsText()).answer
-            .also { require(it.isNotBlank()) { "The assistant returned an empty reply." } }
+            .decodeFromString<AssistantReply>(response.bodyAsText())
+            .also { require(it.answer.isNotBlank()) { "The assistant returned an empty reply." } }
     }
 }
