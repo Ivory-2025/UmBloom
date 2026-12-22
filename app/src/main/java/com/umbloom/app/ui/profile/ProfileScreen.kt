@@ -75,12 +75,12 @@ import com.umbloom.app.ui.auth.SessionViewModel
 import com.umbloom.app.ui.home.HomeUiState
 import com.umbloom.app.ui.home.HomeViewModel
 
-private val Ink = Color(0xFF1B3D1F)
-private val Leaf = Color(0xFF43A047)
-private val Track = Color(0xFFDCEDC8)
-private val SoftBg = Color(0xFFF5F8F4)
+private val Ink = Color(0xFF12332A)
+private val Leaf = Color(0xFF2C6E49)
+private val Track = Color(0xFFDDE7DC)
+private val SoftBg = Color(0xFFF6F5EF)
 private val MutedText = Color(0xFF5D725F)
-private val Danger = Color(0xFFC62828)
+private val Danger = Color(0xFFB5443F)
 
 /** Profile page: account details, live statistics, edit dialog and sign out. */
 @Composable
@@ -277,7 +277,7 @@ private fun ProfileContent(
                         icon = Icons.Outlined.CheckCircle,
                         value = "${userStats.verifiedActivities}",
                         label = "Verified Actions",
-                        accent = Color(0xFF2E7D32),
+                        accent = Color(0xFF1F4D3A),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -392,7 +392,7 @@ private fun ProfileContent(
                         .fillMaxWidth()
                         .height(50.dp),
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFFDECEC)
+                    color = Color(0xFFFAECEA)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -501,8 +501,8 @@ private fun ProfileHeader(
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF2E6B3A),
-                            Color(0xFF5FA366)
+                            Color(0xFF12332A),
+                            Color(0xFF4B8063)
                         ),
                         startY = 0f,
                         endY = size.height
@@ -639,7 +639,7 @@ private fun ProfileHeader(
                     .align(Alignment.BottomCenter)
                     .offset(y = 36.dp)
                     .size(80.dp)
-                    .background(Color(0xFFFFE57F), CircleShape)
+                    .background(Color(0xFFD9B871), CircleShape)
                     .border(4.dp, SoftBg, CircleShape),
                 contentAlignment = Alignment.Center
             ) {

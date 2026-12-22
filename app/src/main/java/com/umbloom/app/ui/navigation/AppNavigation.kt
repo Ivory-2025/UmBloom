@@ -1,33 +1,15 @@
 package com.umbloom.app.ui.navigation
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -46,18 +28,6 @@ import com.umbloom.app.ui.mission.MissionViewModel
 import com.umbloom.app.ui.leaderboard.LeaderboardScreen
 import com.umbloom.app.ui.garden.GardenScreen
 import com.umbloom.app.ui.assistant.AssistantScreen
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
-import androidx.compose.ui.text.font.FontWeight
-import com.umbloom.app.ui.theme.BotanicalGreen
-import com.umbloom.app.ui.theme.HairlineBorder
-import com.umbloom.app.ui.theme.InactiveTab
 import com.umbloom.app.ui.theme.WarmCreamBg
 import com.umbloom.app.ui.home.HomeScreen
 
@@ -94,110 +64,26 @@ fun AppNavigation(
         containerColor = WarmCreamBg,
         topBar = {
             if (showTopBar) {
-                Column {
-                    Surface(color = Color.White.copy(alpha = 0.95f)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .height(48.dp)
-                                .padding(start = 16.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "UMbloom",
-                                modifier = Modifier.weight(1f),
-                                color = BotanicalGreen,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
-                            IconButton(onClick = { openSecondary(Screen.Leaderboard.route) }) {
-                                Icon(
-                                    Icons.Default.EmojiEvents,
-                                    contentDescription = "Leaderboard",
-                                    tint = if (currentRoute == Screen.Leaderboard.route) BotanicalGreen else InactiveTab
-                                )
-                            }
-                            IconButton(onClick = {
-                                navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true }
-                            }) {
-                                Icon(
-                                    Icons.Default.AutoAwesome,
-                                    contentDescription = "AI Help",
-                                    tint = InactiveTab
-                                )
-                            }
-                            IconButton(onClick = { openSecondary(Screen.Profile.route) }) {
-                                Icon(
-                                    Icons.Default.Person,
-                                    contentDescription = "Profile",
-                                    tint = if (currentRoute == Screen.Profile.route) BotanicalGreen else InactiveTab
-                                )
-                            }
-                        }
-                    }
-                    HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
-                }
+                AppTopBar(
+                    currentRoute = currentRoute,
+                    onLeaderboard = { openSecondary(Screen.Leaderboard.route) },
+                    onAiHelp = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } },
+                    onProfile = { openSecondary(Screen.Profile.route) }
+                )
             }
         },
         bottomBar = {
             if (showBottomBar) {
-                Column {
-                    HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
-                    NavigationBar(
-                        containerColor = Color.White.copy(alpha = 0.95f),
-                        tonalElevation = 0.dp
-                    ) {
-                        bottomNavItems.forEach { item ->
-                            val selected = currentRoute == item.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    // Home is the bottom of the stack, so go back to it. Navigating to it with
-                                    // restoreState would reopen the last page opened from Home, such as Missions.
-                                    val wentBackToHome = item.route == Screen.Home.route &&
-                                        navController.popBackStack(
-                                            Screen.Home.route,
-                                            inclusive = false,
-                                            saveState = true
-                                        )
-                                    if (!wentBackToHome) openSecondary(item.route)
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = item.icon,
-                                        contentDescription = item.title,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                },
-                                label = {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = item.title,
-                                            fontSize = 11.sp,
-                                            letterSpacing = 0.2.sp
-                                        )
-                                        if (selected) {
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(BotanicalGreen)
-                                            )
-                                        }
-                                    }
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = BotanicalGreen,
-                                    selectedTextColor = BotanicalGreen,
-                                    unselectedIconColor = InactiveTab,
-                                    unselectedTextColor = InactiveTab,
-                                    indicatorColor = Color.Transparent
-                                )
-                            )
-                        }
-                    }
+                AppBottomBar(currentRoute) { route ->
+                    // Home is the bottom of the stack, so go back to it. Navigating to it with
+                    // restoreState would reopen the last page opened from Home, such as Missions.
+                    val wentBackToHome = route == Screen.Home.route &&
+                        navController.popBackStack(
+                            Screen.Home.route,
+                            inclusive = false,
+                            saveState = true
+                        )
+                    if (!wentBackToHome) openSecondary(route)
                 }
             }
         }

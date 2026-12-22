@@ -239,9 +239,8 @@ fun MissionListContent(
 @Composable
 fun TopHeaderUserRow() {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text("UMbloom", style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold, color = BotanicalGreen)
-        Text("Eco missions", style = MaterialTheme.typography.bodyMedium, color = MutedSlate)
+        Text("Eco missions", style = MaterialTheme.typography.headlineLarge, color = BotanicalGreenDark)
+        Text("Earn XP on greener trips", style = MaterialTheme.typography.bodyMedium, color = MutedSlate)
     }
 }
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ButtonDefaults
@@ -28,11 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -44,6 +41,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.umbloom.app.data.stats.UserStats
+import com.umbloom.app.ui.components.Daylight
+import com.umbloom.app.ui.components.drawLandscape
+import com.umbloom.app.ui.components.drawNightAir
+import com.umbloom.app.ui.components.rememberDaylight
 import com.umbloom.app.domain.GardenPlant
 import com.umbloom.app.domain.GardenPlants
 import com.umbloom.app.domain.Level
@@ -53,9 +54,9 @@ import com.umbloom.app.ui.auth.SessionViewModel
 
 // Fixed game colours so the HUD looks the same in light and dark mode
 private val Ink = Color(0xFF1B3D1F)
-private val Leaf = Color(0xFF43A047)
-private val Gold = Color(0xFFFFB300)
-private val Track = Color(0xFFDCEDC8)
+private val Leaf = Color(0xFF2C6E49)
+private val Gold = Color(0xFFD9B871)
+private val Track = Color(0xFFDDE7DC)
 private val DialogBg = Color(0xFFF6FBF4)
 
 @Composable
@@ -103,23 +104,9 @@ private fun WelcomeGardenDialog(
                         .fillMaxWidth()
                         .height(92.dp)
                 ) {
+                    val daylight = rememberDaylight()
                     Canvas(Modifier.fillMaxSize()) {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                listOf(Color(0xFF7EC8F5), Color(0xFFE3F6FF)),
-                                endY = size.height * 0.68f
-                            ),
-                            size = Size(size.width, size.height * 0.68f)
-                        )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                listOf(Color(0xFF81C784), Color(0xFF43A047)),
-                                startY = size.height * 0.62f,
-                                endY = size.height
-                            ),
-                            topLeft = Offset(0f, size.height * 0.62f),
-                            size = Size(size.width, size.height * 0.38f)
-                        )
+                        drawLandscape(ground = 0.62f, daylight = daylight)
                     }
                     Box(
                         modifier = Modifier
@@ -246,6 +233,7 @@ private fun GardenHome(stats: UserStats, onOpenMissions: () -> Unit) {
 
 @Composable
 private fun GardenScene(plants: List<GardenPlant>) {
+    val daylight = rememberDaylight()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth
         val h = maxHeight
@@ -253,37 +241,8 @@ private fun GardenScene(plants: List<GardenPlant>) {
         val gardenHeight = (h - groundTop) - 28.dp
 
         Canvas(Modifier.fillMaxSize()) {
-            // sky
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF7EC8F5), Color(0xFFE3F6FF)), endY = size.height * 0.45f),
-                size = Size(size.width, size.height * 0.45f)
-            )
-            // sun
-            drawCircle(Color(0xFFFFE082), radius = size.width * 0.09f, center = Offset(size.width * 0.82f, size.height * 0.30f))
-            // distant hills
-            val hills = Path().apply {
-                moveTo(0f, size.height * 0.44f)
-                quadraticBezierTo(size.width * 0.25f, size.height * 0.31f, size.width * 0.5f, size.height * 0.40f)
-                quadraticBezierTo(size.width * 0.75f, size.height * 0.48f, size.width, size.height * 0.36f)
-                lineTo(size.width, size.height * 0.46f)
-                lineTo(0f, size.height * 0.46f)
-                close()
-            }
-            drawPath(hills, Color(0xFFA5D6A7))
-            // grass
-            drawRect(
-                brush = Brush.verticalGradient(
-                    listOf(Color(0xFF81C784), Color(0xFF2E7D32)),
-                    startY = size.height * 0.40f,
-                    endY = size.height
-                ),
-                topLeft = Offset(0f, size.height * 0.40f),
-                size = Size(size.width, size.height * 0.60f)
-            )
+            drawLandscape(ground = 0.40f, daylight = daylight)
         }
-
-        Text("☁️", fontSize = 38.sp, modifier = Modifier.offset(x = w * 0.10f, y = h * 0.30f))
-        Text("☁️", fontSize = 28.sp, modifier = Modifier.offset(x = w * 0.55f, y = h * 0.27f))
 
         // back rows first so front plants overlap them
         plants.sortedBy { it.row }.forEach { plant ->
@@ -292,6 +251,10 @@ private fun GardenScene(plants: List<GardenPlant>) {
             val cx = w * ((plant.col + 0.5f) / GardenPlants.COLS)
             val cy = groundTop + gardenHeight * ((plant.row + 0.5f) / GardenPlants.ROWS)
             PlantSprite(plant.emoji, size, Modifier.offset(cx - size / 2, cy - size / 2))
+        }
+
+        if (daylight == Daylight.NIGHT) {
+            Canvas(Modifier.fillMaxSize()) { drawNightAir(ground = 0.40f) }
         }
     }
 }
@@ -327,14 +290,14 @@ private fun Hud(stats: UserStats, level: Level, onOpenMissions: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(Modifier.size(48.dp).background(Gold, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("${level.number}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("${level.number}", style = MaterialTheme.typography.headlineMedium, color = Ink)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(level.title, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(level.title, style = MaterialTheme.typography.titleLarge, color = Ink)
                     Spacer(Modifier.height(4.dp))
                     LinearProgressIndicator(
                         progress = { Levels.progressToNext(stats.totalXp) },
-                        modifier = Modifier.fillMaxWidth().height(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
                         color = Leaf,
                         trackColor = Track
                     )
@@ -382,7 +345,7 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = Color.White.copy(alpha = 0.88f),
+        color = Color.White.copy(alpha = 0.94f),
         shadowElevation = 4.dp,
         content = content
     )
