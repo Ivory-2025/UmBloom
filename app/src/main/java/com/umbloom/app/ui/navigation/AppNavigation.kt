@@ -153,15 +153,15 @@ fun AppNavigation(
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
-                                    if (currentRoute != item.route) {
-                                        navController.navigate(item.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
+                                    // Home is the bottom of the stack, so go back to it. Navigating to it with
+                                    // restoreState would reopen the last page opened from Home, such as Missions.
+                                    val wentBackToHome = item.route == Screen.Home.route &&
+                                        navController.popBackStack(
+                                            Screen.Home.route,
+                                            inclusive = false,
+                                            saveState = true
+                                        )
+                                    if (!wentBackToHome) openSecondary(item.route)
                                 },
                                 icon = {
                                     Icon(
