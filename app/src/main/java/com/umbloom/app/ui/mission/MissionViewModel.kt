@@ -35,9 +35,10 @@ class MissionViewModel(
     private val _uiState = MutableStateFlow(MissionUiState())
     val uiState: StateFlow<MissionUiState> = _uiState.asStateFlow()
 
-    init {
+    /** Called when a user signs in: drops the previous user's data and loads this user's. */
+    fun onSignedIn() {
+        _uiState.value = MissionUiState()
         loadMissions()
-        observeStreak()
     }
 
     fun loadMissions(userId: String = "user_default") {
@@ -45,6 +46,7 @@ class MissionViewModel(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val missionsRes = repository.getMissions()
             val userMissionsRes = repository.getUserMissions(userId)
+            observeStreak(userId)
 
             if (missionsRes.isSuccess && userMissionsRes.isSuccess) {
                 val missions = missionsRes.getOrDefault(emptyList())

@@ -9,15 +9,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.umbloom.app.BuildConfig
 import com.umbloom.app.data.activity.ActivityReceipt
-import com.umbloom.app.ui.theme.WarmCreamBg
+import com.umbloom.app.data.activity.rejectionText
 
 @Composable
 fun WalkingResultScreen(
@@ -30,6 +34,8 @@ fun WalkingResultScreen(
     onRetryWalk: () -> Unit,
     onDone: () -> Unit
 ) {
+    // A replayed route can be submitted in debug builds only (tests and the demo video).
+    val replayBlocked = outcome.replayed && !BuildConfig.DEBUG
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -44,30 +50,20 @@ fun WalkingResultScreen(
                 Text("Distance: ${outcome.result.distanceM.toInt()} m")
                 Text("Duration: ${outcome.result.durationSec} s")
                 Text(if (outcome.stepsAvailable || outcome.replayed) "Steps: ${outcome.steps}" else "Steps unavailable")
+                if (outcome.replayed) Text("Debug replay (simulated steps)", color = MaterialTheme.colorScheme.secondary)
             }
         }
         when {
-            outcome.replayed -> Text("Debug replay. This walk will not be submitted.")
-            receipt?.accepted == true -> {
-                Text("Activity accepted", style = MaterialTheme.typography.titleMedium)
-                receipt.xpAwarded?.let { Text("XP earned: $it") }
-                receipt.co2SavedKg?.let { Text("CO₂ saved: ${"%.2f".format(it)} kg") }
-                receipt.streakDays?.let { Text("Streak: $it days") }
-            }
+            receipt?.accepted == true -> ActivityRewards(receipt)
             receipt != null -> {
                 Text("Activity was not accepted", style = MaterialTheme.typography.titleMedium)
-                Text(when (receipt.reason) {
-                    "zero_steps" -> "Too few steps were recorded."
-                    "car_speed" -> "The recorded speed was above the walking limit."
-                    "too_short" -> "The walk was too short."
-                    "duplicate" -> "A similar activity was recently recorded."
-                    "daily_cap" -> "The daily activity limit was reached."
-                    else -> "Reason: ${receipt.reason ?: "Unavailable"}"
-                })
+                Text(rejectionText(receipt.reason))
             }
+            replayBlocked -> Text("Debug replay. Replays can only be submitted from a debug build.")
             !outcome.arrived -> Text("Reach the destination to submit this mission.")
             missionId == null -> Text("This walk was not linked to a mission.")
-            !outcome.stepsAvailable -> Text("Step data was unavailable. Allow physical activity access and try another walk.")
+            !outcome.stepsAvailable && !outcome.replayed ->
+                Text("Step data was unavailable. Allow physical activity access and try another walk.")
             outcome.result.durationSec <= 0 -> Text("The walk needs a measurable duration.")
             else -> {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -84,6 +80,39 @@ fun WalkingResultScreen(
         }
         Button(onClick = onDone, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth()) {
             Text(if (missionId == null) "Back to map" else "Back to mission")
+        }
+    }
+}
+
+/** XP, CO2, streak, level-up, unlocks and an eco tip (FR4.5). Shared with the shuttle check-in. */
+@Composable
+fun ActivityRewards(receipt: ActivityReceipt) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Activity accepted", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        receipt.xpAwarded?.let { Text("XP earned: +$it") }
+        receipt.totalXp?.let { Text("Total XP: $it") }
+        receipt.co2SavedKg?.takeIf { it > 0 }?.let { Text("CO₂ saved: ${"%.2f".format(it)} kg") }
+        receipt.streakDays?.let { Text("Streak: $it day(s)") }
+        if (receipt.leveledUp) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1))) {
+                Text(
+                    "Level up! Level ${receipt.oldLevel} → Level ${receipt.newLevel}",
+                    Modifier.padding(12.dp),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        if (receipt.badgesUnlocked.isNotEmpty()) {
+            Text("Badges unlocked: ${receipt.badgesUnlocked.joinToString { it.replace('_', ' ') }}")
+        }
+        if (receipt.plantsUnlocked.isNotEmpty()) {
+            Text("New plants for your garden: ${receipt.plantsUnlocked.joinToString { it.replace('_', ' ') }}")
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
+            Text(
+                "Eco tip: every 1 km you walk instead of driving saves about 0.17 kg of CO₂.",
+                Modifier.padding(12.dp)
+            )
         }
     }
 }

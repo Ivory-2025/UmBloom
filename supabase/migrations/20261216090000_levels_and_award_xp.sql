@@ -60,7 +60,7 @@ begin
   end if;
 
   -- Lock the user's row so two simultaneous activities cannot overwrite each other.
-  select coalesce(total_xp, 0)
+  select coalesce(xp, 0)
     into v_old_xp
     from public.profiles
    where id = p_user_id
@@ -86,7 +86,7 @@ begin
    limit 1;
 
   update public.profiles
-     set total_xp = v_new_xp,
+     set xp = v_new_xp,
          level    = v_new_level
    where id = p_user_id;
 
@@ -108,7 +108,7 @@ grant  execute on function public.award_xp(uuid, uuid, int) to service_role;
 
 -- =====================================================================
 -- TEST (run manually in the Supabase SQL editor, replace the uuid with a real test user)
---   update public.profiles set total_xp = 0, level = 1 where id = '<test-user-uuid>';
+--   update public.profiles set xp = 0, level = 1 where id = '<test-user-uuid>';
 --   select public.award_xp('<test-user-uuid>', null, 30);   -- total_xp 30,  level 1 -> 1
 --   select public.award_xp('<test-user-uuid>', null, 60);   -- total_xp 90,  level 1 -> 1
 --   select public.award_xp('<test-user-uuid>', null, 30);   -- total_xp 120, level 1 -> 2, leveled_up true

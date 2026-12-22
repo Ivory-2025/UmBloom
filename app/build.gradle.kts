@@ -72,6 +72,13 @@ dependencies {
     implementation("io.github.jan-tennert.supabase:functions-kt")
     implementation(libs.ktor.client.cio)
 
+    // Shuttle QR check-in (CameraX + ML Kit)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.barcode.scanning)
+
     testImplementation(libs.junit)
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("com.google.android.gms:play-services-location:21.3.0")

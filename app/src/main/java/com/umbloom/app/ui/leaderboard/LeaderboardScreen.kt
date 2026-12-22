@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,11 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,21 +55,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.umbloom.app.data.leaderboard.FakeLeaderboardRepository
 import com.umbloom.app.data.leaderboard.LeaderboardEntry
 import com.umbloom.app.domain.Levels
+import com.umbloom.app.ui.components.drawLandscape
 import com.umbloom.app.ui.theme.UMbloomTheme
 
 // Same fixed game colours as the Home screen
-private val Ink = Color(0xFF1B3D1F)
-private val Leaf = Color(0xFF43A047)
-private val Gold = Color(0xFFFFB300)
-private val Silver = Color(0xFF9E9E9E)
-private val Bronze = Color(0xFFB87333)
+private val Ink = Color(0xFF12332A)
+private val Leaf = Color(0xFF2C6E49)
+private val Gold = Color(0xFFD9B871)
+private val Silver = Color(0xFFA9B0AC)
+private val Bronze = Color(0xFFA8794F)
 
 private fun tierColor(level: Int): Color = when (level) {
-    1 -> Color(0xFF9CCC65)
-    2 -> Color(0xFF66BB6A)
-    3 -> Color(0xFF26A69A)
-    4 -> Color(0xFF42A5F5)
-    else -> Color(0xFFAB47BC)
+    1 -> Color(0xFF9DB58A)
+    2 -> Color(0xFF6E9E78)
+    3 -> Color(0xFF3F7F6E)
+    4 -> Color(0xFF4F7396)
+    else -> Color(0xFF7A3B4C)
 }
 
 private fun tierEmoji(level: Int): String = when (level) {
@@ -120,42 +119,7 @@ fun LeaderboardContent(state: LeaderboardUiState, onRetry: () -> Unit) {
 
 @Composable
 private fun SkyBackground() {
-    Canvas(Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        drawRect(
-            brush = Brush.verticalGradient(listOf(Color(0xFF6EC1F2), Color(0xFFCDEEFF)), endY = h * 0.5f),
-            size = Size(w, h * 0.5f)
-        )
-        drawCircle(Color(0xFFFFE082), radius = w * 0.10f, center = Offset(w * 0.86f, h * 0.10f))
-        val farHill = Path().apply {
-            moveTo(0f, h * 0.42f)
-            quadraticBezierTo(w * 0.25f, h * 0.28f, w * 0.55f, h * 0.38f)
-            quadraticBezierTo(w * 0.80f, h * 0.45f, w, h * 0.34f)
-            lineTo(w, h * 0.46f)
-            lineTo(0f, h * 0.46f)
-            close()
-        }
-        drawPath(farHill, Color(0xFFA5D6A7))
-        val nearHill = Path().apply {
-            moveTo(0f, h * 0.44f)
-            quadraticBezierTo(w * 0.35f, h * 0.36f, w * 0.70f, h * 0.43f)
-            quadraticBezierTo(w * 0.90f, h * 0.47f, w, h * 0.41f)
-            lineTo(w, h * 0.48f)
-            lineTo(0f, h * 0.48f)
-            close()
-        }
-        drawPath(nearHill, Color(0xFF81C784))
-        drawRect(
-            brush = Brush.verticalGradient(
-                listOf(Color(0xFF81C784), Color(0xFF2E7D32)),
-                startY = h * 0.44f,
-                endY = h
-            ),
-            topLeft = Offset(0f, h * 0.44f),
-            size = Size(w, h * 0.56f)
-        )
-    }
+    Canvas(Modifier.fillMaxSize()) { drawLandscape(ground = 0.44f) }
 }
 
 // ---------------------------------------------------------------- board
@@ -195,7 +159,7 @@ private fun Board(entries: List<LeaderboardEntry>) {
             Surface(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = Color(0xFFF4FBF3)
+                color = Color(0xFFF6F5EF)
             ) {
                 if (rest.isEmpty()) {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -220,7 +184,7 @@ private fun Board(entries: List<LeaderboardEntry>) {
 @Composable
 private fun Header() {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
-        Text("🏆 Leaderboard", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
+        Text("Leaderboard", style = MaterialTheme.typography.headlineLarge, color = Ink)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ModeChip("Individual", selected = true)
@@ -256,7 +220,7 @@ private fun Podium(top: List<LeaderboardEntry>, grow: Float) {
     val blockHeights = listOf(68.dp, 90.dp, 52.dp)
     val avatarSizes = listOf(52.dp, 64.dp, 52.dp)
     val rings = listOf(Silver, Gold, Bronze)
-    val faceColors = listOf(Color(0xFFE0E0E0), Color(0xFFFFE082), Color(0xFFE0A872))
+    val faceColors = listOf(Color(0xFFD5DAD7), Color(0xFFEBD7A6), Color(0xFFCBA37E))
 
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -333,9 +297,9 @@ private fun EntryRow(entry: LeaderboardEntry, index: Int, started: Boolean) {
             translationY = (1f - appear) * 40f
         },
         shape = RoundedCornerShape(16.dp),
-        color = if (entry.isMe) Color(0xFFFFF3C4) else Color.White,
-        shadowElevation = 3.dp,
-        border = if (entry.isMe) BorderStroke(2.dp, Gold) else null
+        color = if (entry.isMe) Color(0xFFFAF3E2) else Color.White,
+        shadowElevation = 1.dp,
+        border = if (entry.isMe) BorderStroke(1.5.dp, Gold) else null
     ) {
         Row(
             Modifier.fillMaxWidth().padding(10.dp),
@@ -343,7 +307,7 @@ private fun EntryRow(entry: LeaderboardEntry, index: Int, started: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
-                Modifier.size(34.dp).background(if (entry.isMe) Gold else Color(0xFFE3F2E1), CircleShape),
+                Modifier.size(34.dp).background(if (entry.isMe) Gold else Color(0xFFE9F0EA), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text("${entry.rank}", fontWeight = FontWeight.Bold, color = Ink, fontSize = 14.sp)
@@ -401,7 +365,7 @@ private fun MyRankBar(me: LeaderboardEntry, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Avatar(name: String, size: Dp, ring: Color) {
-    val palette = listOf(0xFF26A69A, 0xFF5C6BC0, 0xFFEF6C00, 0xFFAD1457, 0xFF00897B, 0xFF6D4C41, 0xFF3949AB, 0xFF7CB342)
+    val palette = listOf(0xFF2C6E49, 0xFF2F4B6E, 0xFFA8741A, 0xFF7A3B4C, 0xFF3F7F6E, 0xFF6B5344, 0xFF4C4F7C, 0xFF4F7A28)
     val background = Color(palette[(name.hashCode() and 0x7fffffff) % palette.size])
     Box(
         Modifier

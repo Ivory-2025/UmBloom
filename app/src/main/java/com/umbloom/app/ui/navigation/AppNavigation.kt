@@ -1,32 +1,15 @@
 package com.umbloom.app.ui.navigation
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -38,18 +21,13 @@ import androidx.navigation.navArgument
 import com.umbloom.app.ui.auth.LoginScreen
 import com.umbloom.app.ui.auth.OnboardingScreen
 import com.umbloom.app.ui.auth.SessionViewModel
+import com.umbloom.app.ui.components.LoadingView
 import com.umbloom.app.ui.mission.MissionDetailScreen
 import com.umbloom.app.ui.mission.MissionListScreen
 import com.umbloom.app.ui.mission.MissionViewModel
 import com.umbloom.app.ui.leaderboard.LeaderboardScreen
 import com.umbloom.app.ui.garden.GardenScreen
 import com.umbloom.app.ui.assistant.AssistantScreen
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material3.ExtendedFloatingActionButton
-import com.umbloom.app.ui.theme.BotanicalGreen
-import com.umbloom.app.ui.theme.HairlineBorder
-import com.umbloom.app.ui.theme.InactiveTab
 import com.umbloom.app.ui.theme.WarmCreamBg
 import com.umbloom.app.ui.home.HomeScreen
 
@@ -62,88 +40,85 @@ fun AppNavigation(
     val sessionState by sessionViewModel.uiState.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    // Missions need a signed-in user, so load them after sign-in, not when the app opens.
+    LaunchedEffect(sessionState.userId) {
+        if (sessionState.isLoggedIn) missionViewModel.onSignedIn()
+    }
 
     val mainRoutes = bottomNavItems.map { it.route }
-    val showBottomBar = sessionState.isLoggedIn &&
-        (currentRoute in mainRoutes || currentRoute == Screen.AIAssistant.route)
-    val showAssistantButton = sessionState.isLoggedIn && currentRoute in mainRoutes
+    val showTopBar = sessionState.isLoggedIn &&
+        (currentRoute in mainRoutes || currentRoute in secondaryRoutes)
+    val showBottomBar = showTopBar || (sessionState.isLoggedIn && currentRoute == Screen.AIAssistant.route)
+
+    fun openSecondary(route: String) {
+        if (currentRoute != route) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     Scaffold(
         containerColor = WarmCreamBg,
-        floatingActionButton = {
-            if (showAssistantButton) {
-                ExtendedFloatingActionButton(
-                    onClick = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } },
-                    icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                    text = { Text("AI Help") },
-                    containerColor = BotanicalGreen,
-                    contentColor = Color.White
+        topBar = {
+            if (showTopBar) {
+                AppTopBar(
+                    currentRoute = currentRoute,
+                    onLeaderboard = { openSecondary(Screen.Leaderboard.route) },
+                    onAiHelp = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } },
+                    onProfile = { openSecondary(Screen.Profile.route) }
                 )
             }
         },
         bottomBar = {
             if (showBottomBar) {
-                Column {
-                    HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
-                    NavigationBar(
-                        containerColor = Color.White.copy(alpha = 0.95f),
-                        tonalElevation = 0.dp
-                    ) {
-                        bottomNavItems.forEach { item ->
-                            val selected = currentRoute == item.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    if (currentRoute != item.route) {
-                                        navController.navigate(item.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = item.icon,
-                                        contentDescription = item.title,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                },
-                                label = {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = item.title,
-                                            fontSize = 11.sp,
-                                            letterSpacing = 0.2.sp
-                                        )
-                                        if (selected) {
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(BotanicalGreen)
-                                            )
-                                        }
-                                    }
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = BotanicalGreen,
-                                    selectedTextColor = BotanicalGreen,
-                                    unselectedIconColor = InactiveTab,
-                                    unselectedTextColor = InactiveTab,
-                                    indicatorColor = Color.Transparent
-                                )
-                            )
-                        }
-                    }
+                AppBottomBar(currentRoute) { route ->
+                    // Home is the bottom of the stack, so go back to it. Navigating to it with
+                    // restoreState would reopen the last page opened from Home, such as Missions.
+                    val wentBackToHome = route == Screen.Home.route &&
+                        navController.popBackStack(
+                            Screen.Home.route,
+                            inclusive = false,
+                            saveState = true
+                        )
+                    if (!wentBackToHome) openSecondary(route)
                 }
             }
         }
     ) { innerPadding ->
-        val startDestination = if (sessionState.isLoggedIn) Screen.Onboarding.route else Screen.Login.route
+        // Wait until Supabase has restored (or not found) a saved session, so a signed-in user
+        // is not flashed the login screen on every app start.
+        if (sessionState.isRestoringSession) {
+            LoadingView(
+                modifier = Modifier.padding(innerPadding),
+                message = "Restoring your session..."
+            )
+            return@Scaffold
+        }
+
+        val startDestination = when {
+            !sessionState.isLoggedIn -> Screen.Login.route
+            sessionState.needsOnboarding -> Screen.Onboarding.route
+            else -> Screen.Home.route
+        }
+
+        // React to sign-in / sign-out that happens after the first screen is shown.
+        LaunchedEffect(sessionState.isLoggedIn) {
+            val route = navController.currentDestination?.route
+            val onAuthScreen = route == Screen.Login.route || route == Screen.SignUp.route
+            if (!sessionState.isLoggedIn && !onAuthScreen) {
+                navController.navigate(Screen.Login.route) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+            } else if (sessionState.isLoggedIn && onAuthScreen) {
+                val target = if (sessionState.needsOnboarding) Screen.Onboarding.route else Screen.Home.route
+                navController.navigate(target) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+            }
+        }
 
         NavHost(
             navController = navController,
@@ -153,11 +128,6 @@ fun AppNavigation(
             composable(Screen.Login.route) {
                 LoginScreen(
                     sessionViewModel = sessionViewModel,
-                    onLoginSuccess = {
-                        navController.navigate(Screen.Missions.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
-                        }
-                    },
                     onNavigateToSignUp = {
                         navController.navigate(Screen.SignUp.route)
                     }
@@ -173,10 +143,10 @@ fun AppNavigation(
             composable(Screen.SignUp.route) {
                 com.umbloom.app.ui.auth.SignUpScreen(
                     sessionViewModel = sessionViewModel,
+                    // Only called when email confirmation is on: go back to Login, which shows
+                    // "check your inbox". If a session was created, the LaunchedEffect above moves on.
                     onSignUpSuccess = {
-                        navController.navigate(Screen.Onboarding.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
-                        }
+                        navController.popBackStack(Screen.Login.route, inclusive = false)
                     },
                     onBackToLogin = {
                         navController.popBackStack()
@@ -208,8 +178,15 @@ fun AppNavigation(
                 com.umbloom.app.ui.map.MapScreen(
                     onStartTracking = {
                         navController.navigate(Screen.Tracking.route)
+                    },
+                    onScanShuttle = {
+                        navController.navigate(Screen.ShuttleCheckIn.route)
                     }
                 )
+            }
+
+            composable(Screen.ShuttleCheckIn.route) {
+                com.umbloom.app.ui.checkin.QrScanScreen(onDone = { navController.popBackStack() })
             }
 
             composable(Screen.Tracking.route) {

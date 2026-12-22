@@ -14,7 +14,24 @@ data class ProfileRecord(
     @SerialName("residential_college") val residentialCollege: String? = null
 )
 
+@Serializable
+private data class ProfileUpsert(
+    val id: String,
+    @SerialName("username") val nickname: String? = null,
+    val faculty: String? = null,
+    @SerialName("residential_college") val residentialCollege: String? = null
+)
+
 class ProfileRepository {
+    /** Creates the user's profiles row if it does not exist, otherwise updates it. */
+    suspend fun upsert(profile: ProfileRecord) {
+        val client = requireBackend()
+        val id = client.requireUserId()
+        client.postgrest["profiles"].upsert(
+            ProfileUpsert(id, profile.nickname, profile.faculty, profile.residentialCollege)
+        )
+    }
+
     suspend fun load(): ProfileRecord {
         val client = requireBackend()
         val id = client.requireUserId()
