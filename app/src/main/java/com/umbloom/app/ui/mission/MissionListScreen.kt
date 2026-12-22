@@ -93,6 +93,9 @@ fun MissionListScreen(
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // Reload each time the list opens, so progress and the daily reset are up to date.
+    LaunchedEffect(Unit) { viewModel.loadMissions() }
+
     LaunchedEffect(state.actionMessage) {
         state.actionMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -178,7 +181,7 @@ fun MissionListContent(
                         val activeMission = filteredMissions.firstOrNull {
                             val userM = state.userMissions[it.id]
                             userM?.status == MissionStatus.ONGOING && it.category != MissionCategory.STREAK
-                        } ?: filteredMissions.firstOrNull()
+                        }
 
                         activeMission?.let { mission ->
                             val userMission = state.userMissions[mission.id]
@@ -195,7 +198,7 @@ fun MissionListContent(
                         val dailyMissions = filteredMissions.filter { it.cycle == MissionCycle.DAILY }
                         if (dailyMissions.isNotEmpty()) {
                             item {
-                                SectionHeaderRow(title = "DAILY MISSIONS", onSeeAll = {})
+                                SectionHeaderRow(title = "DAILY MISSIONS", onSeeAll = null)
                             }
                             items(dailyMissions, key = { it.id }) { mission ->
                                 val userMission = state.userMissions[mission.id]

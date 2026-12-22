@@ -24,10 +24,8 @@ class LeaderboardViewModel(private val repository: LeaderboardRepository) : View
     private val _state = MutableStateFlow<LeaderboardUiState>(LeaderboardUiState.Loading)
     val state: StateFlow<LeaderboardUiState> = _state.asStateFlow()
 
-    init { load() }
-
     fun load() {
-        _state.value = LeaderboardUiState.Loading
+        if (_state.value !is LeaderboardUiState.Success) _state.value = LeaderboardUiState.Loading
         viewModelScope.launch {
             val result = repository.getLeaderboard()
             _state.value = result.getOrNull()

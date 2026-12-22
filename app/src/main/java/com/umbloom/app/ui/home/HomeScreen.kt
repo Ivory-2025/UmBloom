@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -67,6 +68,8 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val sessionState by sessionViewModel.uiState.collectAsState()
+
+    LaunchedEffect(Unit) { viewModel.load() }
 
     HomeContent(state = state, onRetry = viewModel::load, onOpenMissions = onOpenMissions)
 

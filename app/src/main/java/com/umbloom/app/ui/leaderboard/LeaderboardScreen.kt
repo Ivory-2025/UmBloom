@@ -89,6 +89,7 @@ fun LeaderboardScreen(
     viewModel: LeaderboardViewModel = viewModel(factory = LeaderboardViewModel.factory())
 ) {
     val state by viewModel.state.collectAsState()
+    LaunchedEffect(Unit) { viewModel.load() }
     LeaderboardContent(state = state, onRetry = viewModel::load)
 }
 

@@ -25,10 +25,9 @@ class HomeViewModel(private val repository: StatsRepository) : ViewModel() {
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    init { load() }
-
     fun load() {
-        _state.value = HomeUiState.Loading
+        // Keep the old numbers on screen while refreshing.
+        if (_state.value !is HomeUiState.Success) _state.value = HomeUiState.Loading
         viewModelScope.launch {
             _state.value = try {
                 HomeUiState.Success(repository.getStats())
