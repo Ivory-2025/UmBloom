@@ -2,6 +2,7 @@
 -- UMbloom M4: checkin_bus.sql
 -- Shuttle check-in: the app scans the QR code at a stop and sends its code
 -- plus the phone's location. The stop must exist and the phone must be near it.
+-- Rejected check-ins are saved too, with the reason (reject_activity).
 --
 -- Security: the user comes from auth.uid(), never from the app.
 -- Streak: profiles.streak_days, by Malaysia date (MYT).
@@ -44,12 +45,12 @@ begin
   select * into v_stop from locations
   where code = p_stop_code and type = 'bus_stop' limit 1;
   if not found then
-    return jsonb_build_object('accepted', false, 'reason', 'unknown_stop');
+    return reject_activity(v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 'unknown_stop');
   end if;
 
   -- 2. The phone must be near the stop (stops a photo of the QR code being reused)
   if p_lat is null or p_lng is null then
-    return jsonb_build_object('accepted', false, 'reason', 'location_required');
+    return reject_activity(v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 'location_required');
   end if;
   if v_stop.lat is not null then
     v_distance_m := 2 * 6371000 * asin(sqrt(
@@ -57,8 +58,8 @@ begin
       + cos(radians(v_stop.lat)) * cos(radians(p_lat))
       * power(sin(radians(p_lng - v_stop.lng) / 2), 2)));
     if v_distance_m > c_max_distance_m then
-      return jsonb_build_object('accepted', false, 'reason', 'not_near_stop',
-                                'distance_m', round(v_distance_m::numeric));
+      return reject_activity(v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 'not_near_stop')
+        || jsonb_build_object('distance_m', round(v_distance_m::numeric));
     end if;
   end if;
 
@@ -70,7 +71,7 @@ begin
       and accepted = true
       and (created_at at time zone 'Asia/Kuala_Lumpur')::date = v_today_myt
   ) then
-    return jsonb_build_object('accepted', false, 'reason', 'duplicate');
+    return reject_activity(v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 'duplicate');
   end if;
 
   -- 4. Same daily cap as walks (max 3 accepted activities per day)
@@ -79,7 +80,7 @@ begin
     and accepted = true
     and (created_at at time zone 'Asia/Kuala_Lumpur')::date = v_today_myt;
   if v_today >= 3 then
-    return jsonb_build_object('accepted', false, 'reason', 'daily_cap');
+    return reject_activity(v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 'daily_cap');
   end if;
 
   -- 5. Insert the shuttle_bus activity
