@@ -9,6 +9,7 @@ import com.umbloom.app.data.model.UserMission
 import com.umbloom.app.data.repository.FakeMissionRepository
 import com.umbloom.app.data.repository.MissionRepository
 import com.umbloom.app.data.repository.SupabaseMissionRepository
+import com.umbloom.app.domain.currentUserMissions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,7 +52,7 @@ class MissionViewModel(
             if (missionsRes.isSuccess && userMissionsRes.isSuccess) {
                 val missions = missionsRes.getOrDefault(emptyList())
                 val userMissionsList = userMissionsRes.getOrDefault(emptyList())
-                val userMissionsMap = userMissionsList.associateBy { it.missionId }
+                val userMissionsMap = currentUserMissions(missions, userMissionsList)
 
                 _uiState.update {
                     it.copy(

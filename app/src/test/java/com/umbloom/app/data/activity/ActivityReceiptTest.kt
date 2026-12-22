@@ -26,6 +26,14 @@ class ActivityReceiptTest {
     }
 
     @Test
+    fun decodesShuttleCheckInThatCompletesAMission() {
+        val body = """{"accepted": true, "reason": null, "stop_code": "BUS_FSKTM", "xp_awarded": 25,
+            "missions_completed": ["Green Commuter"]}"""
+        val r = json.decodeFromString<ActivityReceipt>(body)
+        assertEquals(listOf("Green Commuter"), r.missionsCompleted)
+    }
+
+    @Test
     fun decodesRejection() {
         val r = json.decodeFromString<ActivityReceipt>("""{"accepted": false, "reason": "car_speed"}""")
         assertFalse(r.accepted)

@@ -27,6 +27,7 @@ data class ActivityReceipt(
     @SerialName("leveled_up") val leveledUp: Boolean = false,
     @SerialName("badges_unlocked") val badgesUnlocked: List<String> = emptyList(),
     @SerialName("plants_unlocked") val plantsUnlocked: List<String> = emptyList(),
+    @SerialName("missions_completed") val missionsCompleted: List<String> = emptyList(),
     @SerialName("stop_code") val stopCode: String? = null,
     @SerialName("distance_m") val distanceFromStopM: Int? = null
 )

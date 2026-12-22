@@ -89,6 +89,7 @@ fun WalkingResultScreen(
 fun ActivityRewards(receipt: ActivityReceipt) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Activity accepted", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        receipt.missionsCompleted.forEach { Text("Mission completed: $it", fontWeight = FontWeight.Bold) }
         receipt.xpAwarded?.let { Text("XP earned: +$it") }
         receipt.totalXp?.let { Text("Total XP: $it") }
         receipt.co2SavedKg?.takeIf { it > 0 }?.let { Text("CO₂ saved: ${"%.2f".format(it)} kg") }

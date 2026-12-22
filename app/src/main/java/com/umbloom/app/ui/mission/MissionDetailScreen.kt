@@ -81,7 +81,7 @@ fun MissionDetailScreen(
     missionId: String,
     viewModel: MissionViewModel,
     onBackClick: () -> Unit,
-    onMissionStarted: () -> Unit = {}
+    onMissionStarted: (MissionCategory) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -379,8 +379,9 @@ fun MissionDetailScreen(
 
                         // Start / Action Button
                         val isStarting = state.startingMissionId == mission.id
-                        val supportsWalking = mission.category == MissionCategory.WALKING
-                        if (!supportsWalking && status != MissionStatus.COMPLETED) {
+                        val isShuttle = mission.category == MissionCategory.SHUTTLE_BUS
+                        val canTrack = isShuttle || mission.category == MissionCategory.WALKING
+                        if (!canTrack && status != MissionStatus.COMPLETED) {
                             Text("Tracking for this mission type is not available here.")
                         }
                         state.errorMessage?.let { Text(it, color = CoralRed) }
@@ -388,15 +389,15 @@ fun MissionDetailScreen(
                         Button(
                             onClick = {
                                 if (status == MissionStatus.ONGOING) {
-                                    onMissionStarted()
+                                    onMissionStarted(mission.category)
                                 } else if (status == MissionStatus.AVAILABLE) {
                                     viewModel.startMission(
                                         missionId = mission.id,
-                                        onStarted = onMissionStarted
+                                        onStarted = { onMissionStarted(mission.category) }
                                     )
                                 }
                             },
-                            enabled = supportsWalking && (status == MissionStatus.AVAILABLE || status == MissionStatus.ONGOING) && !isStarting,
+                            enabled = canTrack && (status == MissionStatus.AVAILABLE || status == MissionStatus.ONGOING) && !isStarting,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
@@ -429,7 +430,7 @@ fun MissionDetailScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 val btnText = when (status) {
                                     MissionStatus.AVAILABLE -> "Start Mission"
-                                    MissionStatus.ONGOING -> "Resume Walking Mission"
+                                    MissionStatus.ONGOING -> if (isShuttle) "Scan shuttle QR" else "Resume Walking Mission"
                                     MissionStatus.COMPLETED -> "Completed"
                                     MissionStatus.REJECTED -> "Mission Rejected"
                                 }

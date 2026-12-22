@@ -18,6 +18,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.umbloom.app.data.model.MissionCategory
 import com.umbloom.app.ui.auth.LoginScreen
 import com.umbloom.app.ui.auth.OnboardingScreen
 import com.umbloom.app.ui.auth.SessionViewModel
@@ -186,7 +187,10 @@ fun AppNavigation(
             }
 
             composable(Screen.ShuttleCheckIn.route) {
-                com.umbloom.app.ui.checkin.QrScanScreen(onDone = { navController.popBackStack() })
+                com.umbloom.app.ui.checkin.QrScanScreen(
+                    onDone = { navController.popBackStack() },
+                    onCheckedIn = { missionViewModel.loadMissions() }
+                )
             }
 
             composable(Screen.Tracking.route) {
@@ -233,9 +237,10 @@ fun AppNavigation(
                     missionId = missionId,
                     viewModel = missionViewModel,
                     onBackClick = { navController.popBackStack() },
-                    onMissionStarted = {
+                    onMissionStarted = { category ->
                         navController.navigate(
-                            Screen.MissionTracking.createRoute(missionId)
+                            if (category == MissionCategory.SHUTTLE_BUS) Screen.ShuttleCheckIn.route
+                            else Screen.MissionTracking.createRoute(missionId)
                         )
                     }
                 )

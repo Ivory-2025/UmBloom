@@ -28,6 +28,11 @@ declare
   v_current_streak int;
   v_today_myt date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
   v_xp_result jsonb;
+  v_mission record;
+  v_user_mission_id uuid;
+  v_status text;
+  v_cycle_start timestamptz;
+  v_missions_completed jsonb := '[]'::jsonb;
   c_max_distance_m constant double precision := 150;   -- how close to the stop
 begin
   if v_user_id is null then
@@ -84,7 +89,53 @@ begin
     v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 0, 25, true, now()
   ) returning activity_id into v_activity_id;
 
-  -- 6. Update the streak before award_xp
+  -- 6. Count this ride toward every active shuttle mission. A mission the user has
+  --    not started yet is started here, so scanning from the map also counts.
+  for v_mission in
+    select id, title, target_amount, cycle::text as cycle
+    from missions
+    where category::text = 'shuttle_bus'
+      and is_active
+      and (start_date is null or start_date <= now())
+      and (end_date is null or end_date >= now())
+  loop
+    -- Midnight today, or Monday for a weekly mission, in Malaysia time
+    v_cycle_start := date_trunc(
+        case when v_mission.cycle = 'weekly' then 'week' else 'day' end,
+        now() at time zone 'Asia/Kuala_Lumpur') at time zone 'Asia/Kuala_Lumpur';
+
+    select id into v_user_mission_id from user_missions
+    where user_id = v_user_id and mission_id = v_mission.id and status = 'ongoing'
+    order by started_at desc limit 1
+    for update;
+
+    if not found then
+      -- Already completed in this cycle: nothing more to count
+      continue when exists (
+        select 1 from user_missions
+        where user_id = v_user_id and mission_id = v_mission.id
+          and status = 'completed' and completed_at >= v_cycle_start
+      );
+      insert into user_missions (user_id, mission_id, status, progress, started_at)
+      values (v_user_id, v_mission.id, 'ongoing', 0, now())
+      returning id into v_user_mission_id;
+    end if;
+
+    update user_missions
+    set progress = least(v_mission.target_amount, progress + 1),
+        status = case when progress + 1 >= v_mission.target_amount
+                      then 'completed'::mission_status_enum else status end,
+        completed_at = case when progress + 1 >= v_mission.target_amount
+                            then now() else completed_at end
+    where id = v_user_mission_id
+    returning status::text into v_status;
+
+    if v_status = 'completed' then
+      v_missions_completed := v_missions_completed || to_jsonb(v_mission.title);
+    end if;
+  end loop;
+
+  -- 7. Update the streak before award_xp
   update profiles
   set streak_days = case
         when exists (
@@ -103,10 +154,10 @@ begin
   where id = v_user_id
   returning streak_days into v_current_streak;
 
-  -- 7. award_xp (shuttle_bus = 25)
+  -- 8. award_xp (shuttle_bus = 25)
   v_xp_result := award_xp(v_user_id, v_activity_id, 25);
 
-  -- 8. One merged JSON object (jsonb, because json has no || operator)
+  -- 9. One merged JSON object (jsonb, because json has no || operator)
   return jsonb_build_object(
     'accepted', true,
     'reason', null,
@@ -114,10 +165,15 @@ begin
     'stop_code', p_stop_code,
     'xp_awarded', 25,
     'streak_days', v_current_streak,
-    'streak_updated', true
+    'streak_updated', true,
+    'missions_completed', v_missions_completed
   ) || v_xp_result;
 end;
 $$;
 
 revoke execute on function public.checkin_bus(text, double precision, double precision) from public, anon;
 grant  execute on function public.checkin_bus(text, double precision, double precision) to authenticated;
+
+-- The mission card must show what a check-in really pays (25 XP in the project plan)
+update public.missions set xp_reward = 25
+where id = '22222222-2222-2222-2222-222222222222';
