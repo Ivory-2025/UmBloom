@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.umbloom.app.data.remote.userMessage
 import com.umbloom.app.data.stats.StatsRepository
 import com.umbloom.app.data.stats.StatsRepositoryProvider
 import com.umbloom.app.data.stats.UserStats
@@ -34,7 +35,7 @@ class HomeViewModel(private val repository: StatsRepository) : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                HomeUiState.Error(e.message ?: "Could not load your stats")
+                HomeUiState.Error(e.userMessage("Could not load your stats"))
             }
         }
     }

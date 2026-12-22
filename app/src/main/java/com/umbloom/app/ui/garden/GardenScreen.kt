@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.umbloom.app.data.garden.GardenData
 import com.umbloom.app.data.garden.GardenRepository
+import com.umbloom.app.data.remote.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -41,7 +42,7 @@ fun GardenScreen() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: "Could not load your garden."
+            error = e.userMessage("Could not load your garden.")
         }
     }
     Column(
@@ -100,7 +101,7 @@ fun GardenScreen() {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        error = e.message ?: "Could not save your garden."
+                        error = e.userMessage("Could not save your garden.")
                     } finally { saving = false }
                 }
             }) { Text(if (saving) "Saving…" else "Save Garden") }

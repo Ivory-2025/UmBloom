@@ -6,6 +6,8 @@ import com.umbloom.app.data.model.Mission
 import com.umbloom.app.data.model.MissionCategory
 import com.umbloom.app.data.model.MissionCycle
 import com.umbloom.app.data.model.UserMission
+import com.umbloom.app.data.remote.asUserMessage
+import com.umbloom.app.data.remote.userMessage
 import com.umbloom.app.data.repository.FakeMissionRepository
 import com.umbloom.app.data.repository.MissionRepository
 import com.umbloom.app.data.repository.SupabaseMissionRepository
@@ -64,11 +66,10 @@ class MissionViewModel(
             } else {
                 val err = missionsRes.exceptionOrNull()?.message
                     ?: userMissionsRes.exceptionOrNull()?.message
-                    ?: "Failed to load missions"
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        errorMessage = err
+                        errorMessage = err.asUserMessage("Failed to load missions")
                     )
                 }
             }
@@ -102,7 +103,7 @@ class MissionViewModel(
         onStarted: () -> Unit = {}
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(startingMissionId = missionId, actionMessage = null) }
+            _uiState.update { it.copy(startingMissionId = missionId, errorMessage = null, actionMessage = null) }
             val result = repository.startMission(userId, missionId)
             if (result.isSuccess) {
                 val newUM = result.getOrThrow()
@@ -117,7 +118,7 @@ class MissionViewModel(
                 }
                 onStarted()
             } else {
-                val err = result.exceptionOrNull()?.message ?: "Failed to start mission"
+                val err = result.exceptionOrNull().userMessage("Failed to start mission")
                 _uiState.update {
                     it.copy(
                         startingMissionId = null,

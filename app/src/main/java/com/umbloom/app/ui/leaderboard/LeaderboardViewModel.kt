@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.umbloom.app.data.leaderboard.LeaderboardEntry
 import com.umbloom.app.data.leaderboard.LeaderboardRepository
 import com.umbloom.app.data.leaderboard.LeaderboardRepositoryProvider
+import com.umbloom.app.data.remote.userMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +32,7 @@ class LeaderboardViewModel(private val repository: LeaderboardRepository) : View
             val result = repository.getLeaderboard()
             _state.value = result.getOrNull()
                 ?.let { LeaderboardUiState.Success(it.sortedBy { e -> e.rank }) }
-                ?: LeaderboardUiState.Error(result.exceptionOrNull()?.message ?: "Could not load the leaderboard")
+                ?: LeaderboardUiState.Error(result.exceptionOrNull().userMessage("Could not load the leaderboard"))
         }
     }
 
