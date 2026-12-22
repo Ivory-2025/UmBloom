@@ -21,7 +21,12 @@ object SupabaseClientProvider {
                     supabaseUrl = url,
                     supabaseKey = key
                 ) {
-                    install(Auth)
+                    install(Auth) {
+                        // Email links open the app at umbloom://auth-callback
+                        // (same values as the intent-filter in AndroidManifest.xml).
+                        scheme = "umbloom"
+                        host = "auth-callback"
+                    }
                     install(Postgrest)
                     install(Functions)
                 }

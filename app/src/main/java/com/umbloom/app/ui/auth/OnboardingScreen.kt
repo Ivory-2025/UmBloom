@@ -27,7 +27,7 @@ data class CollegeOption(
     val name: String
 )
 
-private val FacultyOptions = listOf(
+internal val FacultyOptions = listOf(
     FacultyOption("FASS", "Faculty of Arts and Social Sciences"),
     FacultyOption("FAB", "Faculty of Built Environment"),
     FacultyOption("FBEC", "Faculty of Business and Economics (FBEc)"),
@@ -47,7 +47,7 @@ private val FacultyOptions = listOf(
     FacultyOption("PASUM", "Pusat Asasi Sains (PASUM)")
 )
 
-private val CollegeOptions = listOf(
+internal val CollegeOptions = listOf(
     CollegeOption("UM CAMPUS", "Universiti Malaya (campus centre)"),
     CollegeOption("KK1", "Kolej Kediaman Tuanku Abdul Rahman (KK1)"),
     CollegeOption("KK2", "Kolej Kediaman Ke-2 (KK2)"),
@@ -122,9 +122,9 @@ fun OnboardingScreen(
                                     sessionViewModel.completeOnboarding(
                                         userName = trimmedName,
                                         faculty = selectedFaculty!!.code,
-                                        residentialCollege = selectedCollege!!.code
+                                        residentialCollege = selectedCollege!!.code,
+                                        onSuccess = onOnboardingComplete
                                     )
-                                    onOnboardingComplete()
                                 }
                             }
                         },
@@ -356,10 +356,11 @@ fun OnboardingScreen(
                 }
             }
 
-            if (errorMessage != null) {
+            val shownError = errorMessage ?: state.errorMessage
+            if (shownError != null) {
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = errorMessage!!,
+                    text = shownError,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )

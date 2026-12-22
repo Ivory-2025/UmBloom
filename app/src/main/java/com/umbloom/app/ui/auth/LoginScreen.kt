@@ -1,5 +1,6 @@
 package com.umbloom.app.ui.auth
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,10 +13,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -26,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
 import com.umbloom.app.ui.components.LoadingView
@@ -55,10 +61,13 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
+    var showForgotDialog by remember { mutableStateOf(false) }
+    var resetEmail by remember { mutableStateOf("") }
+
     val state by sessionViewModel.uiState.collectAsState()
 
     if (state.isLoading) {
-        LoadingView(message = "Signing in to UmBloom...")
+        LoadingView(message = "Please wait...")
         return
     }
 
@@ -71,6 +80,7 @@ fun LoginScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -176,7 +186,10 @@ fun LoginScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = BotanicalGreen,
                             modifier = Modifier
-                                .clickable { sessionViewModel.sendPasswordReset(email) }
+                                .clickable {
+                                    resetEmail = email.trim()
+                                    showForgotDialog = true
+                                }
                                 .padding(horizontal = 2.dp, vertical = 6.dp)
                         )
                     }
@@ -200,30 +213,67 @@ fun LoginScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "New to UMbloom?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedSlate,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = onNavigateToSignUp,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, BotanicalGreen),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
                     ) {
                         Text(
-                            text = "Don't have an account? ",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MutedSlate
-                        )
-                        Text(
-                            text = "Sign Up",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF1E88E5),
-                            modifier = Modifier.clickable { onNavigateToSignUp() }
+                            text = "Create an account",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = BotanicalGreen
                         )
                     }
                 }
             }
         }
+    }
+
+    if (showForgotDialog) {
+        AlertDialog(
+            onDismissRequest = { showForgotDialog = false },
+            title = { Text("Forgot password?") },
+            text = {
+                Column {
+                    Text("Enter your UM email and we will send you a reset link.")
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = resetEmail,
+                        onValueChange = { resetEmail = it },
+                        label = { Text("UM email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = resetEmail.isNotBlank(),
+                    onClick = {
+                        showForgotDialog = false
+                        sessionViewModel.sendPasswordReset(resetEmail)
+                    }
+                ) { Text("Send reset link", color = BotanicalGreen) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForgotDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }
