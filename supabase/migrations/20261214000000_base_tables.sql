@@ -24,6 +24,12 @@ create table if not exists public.profiles (
 alter table public.profiles add column if not exists residential_college text;
 alter table public.profiles add column if not exists streak_days int not null default 0;
 alter table public.profiles add column if not exists updated_at timestamptz not null default now();
+alter table public.profiles add column if not exists email text;
+
+-- A new account has no username until onboarding, and the app never sends the email,
+-- so neither column may be required.
+alter table public.profiles alter column username drop not null;
+alter table public.profiles alter column email drop not null;
 
 -- Create the profiles row as soon as someone signs up.
 create or replace function public.handle_new_user()
@@ -33,7 +39,7 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.profiles (id) values (new.id) on conflict (id) do nothing;
+  insert into public.profiles (id, email) values (new.id, new.email) on conflict (id) do nothing;
   return new;
 end;
 $$;
@@ -42,6 +48,11 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
 after insert on auth.users
 for each row execute function public.handle_new_user();
+
+-- Accounts made before this trigger may have no profiles row yet.
+insert into public.profiles (id, email)
+select id, email from auth.users
+on conflict (id) do nothing;
 
 -- 2. activities: one row per verified (accepted) walk or shuttle ride ----------
 create table if not exists public.activities (

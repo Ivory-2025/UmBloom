@@ -5,7 +5,7 @@
 //
 // - Only signed-in users can ask (the token is checked with Supabase Auth).
 // - Each user can ask DAILY_LIMIT questions per Malaysia day (ai_usage table).
-// - Gemini answers ONLY from the campus_facts table.
+// - Gemini answers ONLY from the verified, active rows of the campus_facts table.
 //
 // Secrets (Dashboard -> Edge Functions -> Secrets): GEMINI_API_KEY
 // Optional: GEMINI_MODEL (default gemini-3.5-flash-lite), AI_DAILY_LIMIT (default 20)
@@ -75,8 +75,9 @@ Deno.serve(async (req) => {
   // 4. Verified campus facts.
   const { data: facts, error: factsError } = await supabase
     .from("campus_facts")
-    .select("topic, fact, source")
-    .eq("is_active", true);
+    .select("category, title, content, source_name")
+    .eq("is_active", true)
+    .eq("is_verified", true);
   if (factsError) {
     console.error("campus_facts failed", factsError);
     return reply(500, "The assistant is temporarily unavailable. Please try again later.");
@@ -84,7 +85,8 @@ Deno.serve(async (req) => {
   if (!facts || facts.length === 0) return reply(200, NOT_FOUND);
 
   const factText = facts
-    .map((f: { topic: string; fact: string; source: string }) => `- [${f.topic}] ${f.fact} (source: ${f.source})`)
+    .map((f: { category: string; title: string; content: string; source_name: string | null }) =>
+      `- [${f.category}] ${f.title}: ${f.content} (source: ${f.source_name ?? "not given"})`)
     .join("\n");
 
   // 5. Ask Gemini. The question goes in its own part so it cannot rewrite the rules.

@@ -70,6 +70,10 @@ fun AppNavigation(
     val sessionState by sessionViewModel.uiState.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    // Missions need a signed-in user, so load them after sign-in, not when the app opens.
+    LaunchedEffect(sessionState.userId) {
+        if (sessionState.isLoggedIn) missionViewModel.onSignedIn()
+    }
 
     val mainRoutes = bottomNavItems.map { it.route }
     val showTopBar = sessionState.isLoggedIn &&

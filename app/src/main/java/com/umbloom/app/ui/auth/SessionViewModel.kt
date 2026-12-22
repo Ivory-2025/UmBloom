@@ -77,7 +77,9 @@ class SessionViewModel : ViewModel() {
                         loadProfile(id, email)
                     }
                     is SessionStatus.Initializing -> {
-                        _uiState.update { it.copy(isRestoringSession = true) }
+                        // Also emitted each time the app goes to the background. Keep the current
+                        // screen for a signed-in user; only show "restoring" on a cold start.
+                        _uiState.update { it.copy(isRestoringSession = !it.isLoggedIn) }
                     }
                     is SessionStatus.RefreshFailure -> {
                         // Usually no internet while the token refreshes. Keep the user signed in;
@@ -109,12 +111,18 @@ class SessionViewModel : ViewModel() {
             faculty = profile.faculty.orEmpty()
             college = profile.residentialCollege.orEmpty()
             needsOnboarding = name.isBlank() || faculty.isBlank() || college.isBlank()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // No profile row yet (or it could not be read): send the user through onboarding,
-            // which creates / updates the row.
+        } catch (e: NoSuchElementException) {
+            // No profile row yet: onboarding creates it.
             needsOnboarding = true
+        } catch (e: Exception) {
+            // The profile could not be read, usually because there is no internet. Keep what is
+            // already loaded, and never send an existing user back to onboarding for this.
+            val current = _uiState.value
+            val sameUser = current.isLoggedIn && current.userId == userId
+            name = current.userName
+            faculty = if (sameUser) current.faculty else ""
+            college = if (sameUser) current.residentialCollege else ""
+            needsOnboarding = sameUser && current.needsOnboarding
         }
 
         _uiState.update {
