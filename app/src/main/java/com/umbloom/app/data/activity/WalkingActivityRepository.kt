@@ -35,15 +35,16 @@ data class ActivityReceipt(
 /** Text for every rejection reason the two functions can return. */
 fun rejectionText(reason: String?): String = when (reason) {
     "zero_steps" -> "Too few steps were recorded. Make sure physical activity access is allowed."
-    "car_speed" -> "The recorded speed was above the walking limit."
-    "too_short" -> "The walk was too short."
+    "car_speed" -> "The recorded speed was too high for this activity."
+    "too_slow" -> "The recorded speed was too low for cycling."
+    "too_short" -> "The trip was too short."
     "duplicate" -> "A similar activity was recently recorded."
     "daily_cap" -> "You reached today's limit of 3 rewarded activities."
     "unknown_stop" -> "This QR code is not a UM shuttle stop."
     "not_near_stop" -> "You need to be at the shuttle stop to check in."
     "location_required" -> "Your location is needed to check in at the stop."
     "unsupported_type" -> "This activity type cannot be submitted yet."
-    "invalid_input" -> "The recorded walk data was incomplete."
+    "invalid_input" -> "The recorded trip data was incomplete."
     else -> "Reason: ${reason ?: "unavailable"}"
 }
 
@@ -51,12 +52,13 @@ fun walkingSpeedKmh(distanceM: Double, durationSec: Long): Double =
     if (durationSec > 0) distanceM / durationSec * 3.6 else 0.0
 
 class WalkingActivityRepository {
-    suspend fun submit(missionId: String, result: TrackingResult, steps: Int): ActivityReceipt {
+    /** [type] is "walking" or "cycling". */
+    suspend fun submit(missionId: String, type: String, result: TrackingResult, steps: Int): ActivityReceipt {
         val client = requireBackend()
         client.requireUserId() // the server reads the user from the session, not from here
         val arguments = buildJsonObject {
             put("p_mission_id", missionId)
-            put("p_type", "walking")
+            put("p_type", type)
             put("p_distance_m", result.distanceM)
             put("p_duration_s", result.durationSec)
             put("p_speed_kmh", walkingSpeedKmh(result.distanceM, result.durationSec))

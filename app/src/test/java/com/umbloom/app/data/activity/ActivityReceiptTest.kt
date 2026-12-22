@@ -44,7 +44,7 @@ class ActivityReceiptTest {
     @Test
     fun everyServerReasonHasItsOwnText() {
         val reasons = listOf(
-            "zero_steps", "car_speed", "too_short", "duplicate", "daily_cap", "unknown_stop",
+            "zero_steps", "car_speed", "too_slow", "too_short", "duplicate", "daily_cap", "unknown_stop",
             "not_near_stop", "location_required", "unsupported_type", "invalid_input"
         )
         reasons.forEach { assertFalse(it, rejectionText(it).startsWith("Reason:")) }

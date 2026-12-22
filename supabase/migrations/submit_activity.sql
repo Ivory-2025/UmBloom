@@ -1,6 +1,6 @@
 -- ============================================================
 -- UMbloom M4: submit_activity.sql
--- Verifies a walk -> duplicate / daily cap -> inserts the activity ->
+-- Verifies a walk or a bicycle ride -> duplicate / daily cap -> inserts the activity ->
 -- updates the streak -> calls award_xp -> returns one merged JSON object.
 --
 -- Security: the signed-in user comes from auth.uid(), never from the app,
@@ -13,7 +13,7 @@ drop function if exists public.submit_activity(uuid, uuid, text, numeric, numeri
 
 create or replace function public.submit_activity(
   p_mission_id uuid,
-  p_type text,              -- only 'walking' here; shuttle rides use checkin_bus
+  p_type text,              -- 'walking' or 'cycling'; shuttle rides use checkin_bus
   p_distance_m numeric,
   p_duration_s numeric,
   p_speed_kmh numeric,
@@ -39,7 +39,7 @@ begin
     raise exception 'not signed in' using errcode = '42501';
   end if;
 
-  if p_type is distinct from 'walking' then
+  if p_type is null or p_type not in ('walking', 'cycling') then
     return jsonb_build_object('accepted', false, 'reason', 'unsupported_type');
   end if;
 
@@ -48,10 +48,11 @@ begin
     return jsonb_build_object('accepted', false, 'reason', 'invalid_input');
   end if;
 
-  -- 1. Load the active verification rule
-  select * into v_rule from verification_rules where is_active = true limit 1;
+  -- 1. Load the active verification rule for this activity type
+  select * into v_rule from verification_rules
+  where is_active = true and activity_type = p_type limit 1;
   if not found then
-    raise exception 'no active verification rule';
+    raise exception 'no active verification rule for %', p_type;
   end if;
 
   -- 2. Verification checks. The speed is also recomputed from distance and time,
@@ -61,6 +62,9 @@ begin
   end if;
   if greatest(p_speed_kmh, p_distance_m / p_duration_s * 3.6) > v_rule.max_speed_kmh then
     return jsonb_build_object('accepted', false, 'reason', 'car_speed');
+  end if;
+  if p_distance_m / p_duration_s * 3.6 < v_rule.min_speed_kmh then
+    return jsonb_build_object('accepted', false, 'reason', 'too_slow');
   end if;
   if p_distance_m < v_rule.min_distance_m or p_duration_s < v_rule.min_duration_s then
     return jsonb_build_object('accepted', false, 'reason', 'too_short');

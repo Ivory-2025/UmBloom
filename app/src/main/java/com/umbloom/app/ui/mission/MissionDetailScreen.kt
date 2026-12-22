@@ -75,6 +75,10 @@ import com.umbloom.app.ui.theme.SageMistBorder
 import com.umbloom.app.ui.theme.UMbloomTheme
 import com.umbloom.app.ui.theme.WarmCreamBg
 
+/** Whole numbers as they are, anything else with one decimal: 3000, 0.8. */
+internal fun amountText(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else "%.1f".format(value)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MissionDetailScreen(
@@ -249,7 +253,7 @@ fun MissionDetailScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Target: ${mission.targetAmount.toInt()} ${mission.unit}",
+                                        text = "Target: ${amountText(mission.targetAmount)} ${mission.unit}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = CharcoalText
@@ -311,7 +315,7 @@ fun MissionDetailScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = "Completed: ${progress.toInt()} / ${mission.targetAmount.toInt()} ${mission.unit}",
+                                            text = "Completed: ${amountText(progress)} / ${amountText(mission.targetAmount)} ${mission.unit}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MutedSlate
                                         )
@@ -380,7 +384,8 @@ fun MissionDetailScreen(
                         // Start / Action Button
                         val isStarting = state.startingMissionId == mission.id
                         val isShuttle = mission.category == MissionCategory.SHUTTLE_BUS
-                        val canTrack = isShuttle || mission.category == MissionCategory.WALKING
+                        val isCycling = mission.category == MissionCategory.CYCLING
+                        val canTrack = isShuttle || isCycling || mission.category == MissionCategory.WALKING
                         if (!canTrack && status != MissionStatus.COMPLETED) {
                             Text("Tracking for this mission type is not available here.")
                         }
@@ -430,7 +435,11 @@ fun MissionDetailScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 val btnText = when (status) {
                                     MissionStatus.AVAILABLE -> "Start Mission"
-                                    MissionStatus.ONGOING -> if (isShuttle) "Scan shuttle QR" else "Resume Walking Mission"
+                                    MissionStatus.ONGOING -> when {
+                                        isShuttle -> "Scan shuttle QR"
+                                        isCycling -> "Record a ride"
+                                        else -> "Resume Walking Mission"
+                                    }
                                     MissionStatus.COMPLETED -> "Completed"
                                     MissionStatus.REJECTED -> "Mission Rejected"
                                 }

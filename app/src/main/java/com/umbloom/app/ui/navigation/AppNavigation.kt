@@ -248,6 +248,8 @@ fun AppNavigation(
 
             composable(Screen.MissionTracking.route) { entry ->
                 val missionId = entry.arguments?.getString("missionId")
+                val missionState by missionViewModel.uiState.collectAsState()
+                val category = missionState.missions.find { it.id == missionId }?.category
 
                 Column {
                     androidx.compose.material3.TextButton(
@@ -258,6 +260,7 @@ fun AppNavigation(
 
                     com.umbloom.app.ui.tracking.TrackingScreen(
                         missionId = missionId,
+                        cycling = category == MissionCategory.CYCLING,
                         onDone = {
                             missionViewModel.loadMissions()
                             navController.popBackStack()

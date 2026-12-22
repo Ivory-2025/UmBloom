@@ -1,4 +1,4 @@
--- Update walking mission progress when an accepted activity is recorded.
+-- Update walking and cycling mission progress when an accepted activity is recorded.
 -- Review against the deployed schema and existing triggers before applying.
 create or replace function public.record_walking_mission_progress()
 returns trigger
@@ -11,7 +11,7 @@ declare
     v_increment numeric;
     v_progress numeric;
 begin
-    if new.accepted is not true or new.type::text <> 'walking'
+    if new.accepted is not true or new.type::text not in ('walking', 'cycling')
        or new.mission_id is null then
         return new;
     end if;
@@ -23,7 +23,7 @@ begin
      where um.user_id = new.user_id
        and um.mission_id = new.mission_id
        and um.status = 'ongoing'
-       and m.category::text = 'walking'
+       and m.category::text = new.type::text
      order by um.started_at desc
      limit 1
      for update of um;

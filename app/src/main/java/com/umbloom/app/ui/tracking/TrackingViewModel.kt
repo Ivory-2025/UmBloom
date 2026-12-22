@@ -30,7 +30,8 @@ data class SessionOutcome(
     val result: TrackingResult,
     val steps: Int,
     val replayed: Boolean,
-    val stepsAvailable: Boolean
+    val stepsAvailable: Boolean,
+    val cycling: Boolean = false
 )
 
 class TrackingViewModel(app: Application) : AndroidViewModel(app) {
@@ -62,6 +63,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private var sessionReplay = false
+    private var sessionCycling = false
     private val activityRepository = WalkingActivityRepository()
 
     var locationGranted by mutableStateOf(false)
@@ -100,7 +102,13 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         previewJob = null
     }
 
-    fun start() {
+    /** Preselects the recorded route that matches the mission type (debug replay). */
+    fun selectReplayFor(cycling: Boolean) {
+        val type = if (cycling) "cycling" else "walking"
+        if (!isTracking) selectedRoute = REPLAY_ROUTES.first { it.type == type }
+    }
+
+    fun start(cycling: Boolean = false) {
         val dest = selectedPlace ?: return
         if (!canStart) return
         job?.cancel(); stepsJob?.cancel(); stopPreview()
@@ -108,6 +116,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         receipt = null
         submissionError = null
         sessionReplay = useReplay
+        sessionCycling = cycling
         isTracking = true
         distanceSoFarM = 0; pointsUsed = 0; liveSteps = null; stepSensorMissing = false
 
@@ -122,8 +131,8 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             stepsPerKm = 0
             source = LiveLocationSource(getApplication<Application>())
-            status = "Tracking live GPS... walk to ${dest.name}"
-            startStepCounting()
+            status = "Tracking live GPS... ${if (cycling) "ride" else "walk"} to ${dest.name}"
+            if (!cycling) startStepCounting()
         }
 
         job = viewModelScope.launch {
@@ -155,7 +164,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         val finished = outcome ?: return
         // Replays can be submitted in debug builds only (evening tests and the demo video).
         val replayBlocked = finished.replayed && !BuildConfig.DEBUG
-        val stepsOk = finished.stepsAvailable || finished.replayed
+        val stepsOk = finished.stepsAvailable || finished.replayed || finished.cycling
         if (isSubmitting || receipt != null || !finished.arrived || replayBlocked ||
             !stepsOk || finished.result.durationSec <= 0 || missionId.isBlank()
         ) return
@@ -163,11 +172,13 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
             isSubmitting = true
             submissionError = null
             try {
-                receipt = activityRepository.submit(missionId, finished.result, finished.steps)
+                receipt = activityRepository.submit(
+                    missionId, if (finished.cycling) "cycling" else "walking", finished.result, finished.steps
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                submissionError = "Could not submit the walk. Check your connection and sign-in, then try again."
+                submissionError = "Could not submit the trip. Check your connection and sign-in, then try again."
             } finally {
                 isSubmitting = false
             }
@@ -197,7 +208,9 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
             status = "No usable location points yet"
         } else {
             val steps = if (sessionReplay) (r.distanceM / 1000.0 * stepsPerKm).toInt() else (liveSteps ?: 0)
-            outcome = SessionOutcome(arrived, r, steps, sessionReplay, liveSteps != null && !stepSensorMissing)
+            outcome = SessionOutcome(
+                arrived, r, steps, sessionReplay, liveSteps != null && !stepSensorMissing, sessionCycling
+            )
             val name = selectedPlace?.name ?: "destination"
             status = if (arrived) "Arrived at $name" else "Stopped before reaching $name"
         }
