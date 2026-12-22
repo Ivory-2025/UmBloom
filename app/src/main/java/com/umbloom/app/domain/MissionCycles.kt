@@ -1,6 +1,7 @@
 package com.umbloom.app.domain
 
 import com.umbloom.app.data.model.Mission
+import com.umbloom.app.data.model.MissionCategory
 import com.umbloom.app.data.model.MissionCycle
 import com.umbloom.app.data.model.MissionStatus
 import com.umbloom.app.data.model.UserMission
@@ -44,6 +45,34 @@ fun currentUserMissions(
             val newestFirst = rows.sortedByDescending { parseTime(it.startedAt) ?: Instant.MIN }
             newestFirst.firstOrNull { it.status == MissionStatus.ONGOING } ?: newestFirst.first()
         }
+}
+
+/**
+ * Streak missions follow the current streak instead of a stored row, so a missed day shows
+ * straight away. Days count in blocks (day 8 is day 1 of the next 7), as on the server.
+ */
+fun withStreakProgress(
+    userMissions: Map<String, UserMission>,
+    missions: List<Mission>,
+    streakDays: Int
+): Map<String, UserMission> {
+    val result = userMissions.toMutableMap()
+    missions.filter { it.category == MissionCategory.STREAK }.forEach { mission ->
+        val target = mission.targetAmount.toInt()
+        if (streakDays <= 0 || target <= 0) {
+            result.remove(mission.id)
+        } else {
+            val day = (streakDays - 1) % target + 1
+            result[mission.id] = UserMission(
+                id = "streak-${mission.id}",
+                userId = "",
+                missionId = mission.id,
+                status = if (day == target) MissionStatus.COMPLETED else MissionStatus.ONGOING,
+                progress = day.toDouble()
+            )
+        }
+    }
+    return result
 }
 
 private fun parseTime(value: String?): Instant? =

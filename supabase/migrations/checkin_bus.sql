@@ -28,6 +28,7 @@ declare
   v_current_streak int;
   v_today_myt date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
   v_xp_result jsonb;
+  v_streak jsonb;
   v_mission record;
   v_user_mission_id uuid;
   v_status text;
@@ -155,7 +156,9 @@ begin
   returning streak_days into v_current_streak;
 
   -- 8. award_xp (shuttle_bus = 25)
-  v_xp_result := award_xp(v_user_id, v_activity_id, 25);
+  --    The streak mission adds its own XP on day 7, 14, 21...
+  v_streak := record_streak_mission(v_user_id, v_current_streak);
+  v_xp_result := award_xp(v_user_id, v_activity_id, 25 + (v_streak->>'xp')::int);
 
   -- 9. One merged JSON object (jsonb, because json has no || operator)
   return jsonb_build_object(
@@ -166,7 +169,8 @@ begin
     'xp_awarded', 25,
     'streak_days', v_current_streak,
     'streak_updated', true,
-    'missions_completed', v_missions_completed
+    'streak_bonus_xp', (v_streak->>'xp')::int,
+    'missions_completed', v_missions_completed || (v_streak->'missions')
   ) || v_xp_result;
 end;
 $$;

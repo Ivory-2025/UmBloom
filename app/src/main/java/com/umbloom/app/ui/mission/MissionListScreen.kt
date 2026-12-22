@@ -174,10 +174,10 @@ fun MissionListContent(
                             )
                         }
 
-                        // Active Hero Mission Card
+                        // Active Hero Mission Card (the streak already has its own banner above)
                         val activeMission = filteredMissions.firstOrNull {
                             val userM = state.userMissions[it.id]
-                            userM?.status == MissionStatus.ONGOING
+                            userM?.status == MissionStatus.ONGOING && it.category != MissionCategory.STREAK
                         } ?: filteredMissions.firstOrNull()
 
                         activeMission?.let { mission ->
@@ -389,8 +389,8 @@ fun ActiveMissionHeroCard(
     userMission: UserMission?,
     onTrackClick: () -> Unit
 ) {
-    val progress = userMission?.progress ?: 1.2
-    val target = mission.targetAmount.takeIf { it > 0 } ?: 1.5
+    val progress = userMission?.progress ?: 0.0
+    val target = mission.targetAmount.takeIf { it > 0 } ?: 1.0
     val progressRatio = (progress / target).coerceIn(0.0, 1.0).toFloat()
     val percentText = "${(progressRatio * 100).toInt()}% completed"
 
@@ -412,7 +412,7 @@ fun ActiveMissionHeroCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "${mission.title}: KK8 to FSKTM",
+                text = mission.title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = BotanicalGreenDark
@@ -425,7 +425,7 @@ fun ActiveMissionHeroCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "${String.format("%.1f", progress)} km of ${String.format("%.1f", target)} km",
+                    text = "${amountText(progress)} of ${amountText(target)} ${mission.unit}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = CharcoalText
@@ -478,31 +478,12 @@ fun ActiveMissionHeroCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.8f),
-                    border = BorderStroke(1.dp, SageMistBorder)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(text = "🍃 ", fontSize = 12.sp)
-                        Text(
-                            text = "0.45 kg CO₂ saved",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = BotanicalGreenDark
-                        )
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Objective: Walk from KK8 dorm to FSKTM faculty. Reach your destination to complete.",
+                text = "Objective: ${mission.description}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MutedSlate
             )
@@ -523,13 +504,13 @@ fun ActiveMissionHeroCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.LocationOn,
-                        contentDescription = "Track Route",
+                        contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Track Route",
+                        text = "Open mission",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -685,7 +666,8 @@ fun WeeklyChallengeCard(
     onCardClick: () -> Unit,
     onStartClick: () -> Unit
 ) {
-    val progress = userMission?.progress?.toInt() ?: 5
+    val progress = userMission?.progress ?: 0.0
+    val ratio = if (mission.targetAmount > 0) (progress / mission.targetAmount).coerceIn(0.0, 1.0) else 0.0
 
     Card(
         modifier = Modifier
@@ -723,9 +705,10 @@ fun WeeklyChallengeCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SevenDotStepper(completedCount = progress)
+                SevenDotStepper(completedCount = (ratio * 7).toInt())
                 Text(
-                    text = "$progress of 7 days done",
+                    text = "${amountText(progress)} of " +
+                        "${amountText(mission.targetAmount)} ${mission.unit} done",
                     style = MaterialTheme.typography.labelSmall,
                     color = MutedSlate
                 )

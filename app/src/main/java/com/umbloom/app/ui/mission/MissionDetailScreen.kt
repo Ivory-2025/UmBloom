@@ -271,7 +271,8 @@ fun MissionDetailScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Validity: Reset ${mission.cycle.displayName.lowercase()}",
+                                        text = if (mission.category == MissionCategory.STREAK) "Validity: Starts again after every 7 days"
+                                        else "Validity: Reset ${mission.cycle.displayName.lowercase()}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MutedSlate
                                     )
@@ -386,12 +387,18 @@ fun MissionDetailScreen(
                         val isShuttle = mission.category == MissionCategory.SHUTTLE_BUS
                         val isCycling = mission.category == MissionCategory.CYCLING
                         val canTrack = isShuttle || isCycling || mission.category == MissionCategory.WALKING
-                        if (!canTrack && status != MissionStatus.COMPLETED) {
+                        if (mission.category == MissionCategory.STREAK) {
+                            Text(
+                                "This mission counts by itself. Every day with an accepted walk, ride or " +
+                                    "shuttle check-in adds one day, and a missed day starts again from zero.",
+                                color = MutedSlate
+                            )
+                        } else if (!canTrack && status != MissionStatus.COMPLETED) {
                             Text("Tracking for this mission type is not available here.")
                         }
                         state.errorMessage?.let { Text(it, color = CoralRed) }
 
-                        Button(
+                        if (mission.category != MissionCategory.STREAK) Button(
                             onClick = {
                                 if (status == MissionStatus.ONGOING) {
                                     onMissionStarted(mission.category)

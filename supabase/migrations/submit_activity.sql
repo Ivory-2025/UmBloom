@@ -34,6 +34,7 @@ declare
   v_current_streak int;
   v_today_myt date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
   v_xp_result jsonb;
+  v_streak jsonb;
 begin
   if v_user_id is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -121,7 +122,9 @@ begin
   returning streak_days into v_current_streak;
 
   -- 8. award_xp (only this function and checkin_bus call it)
-  v_xp_result := award_xp(v_user_id, v_activity_id, v_xp);
+  --    The streak mission adds its own XP on day 7, 14, 21...
+  v_streak := record_streak_mission(v_user_id, v_current_streak);
+  v_xp_result := award_xp(v_user_id, v_activity_id, v_xp + (v_streak->>'xp')::int);
 
   -- 9. One merged JSON object (jsonb, because json has no || operator)
   return jsonb_build_object(
@@ -131,7 +134,9 @@ begin
     'co2_saved_kg', v_co2,
     'xp_awarded', v_xp,
     'streak_days', v_current_streak,
-    'streak_updated', true
+    'streak_updated', true,
+    'streak_bonus_xp', (v_streak->>'xp')::int,
+    'missions_completed', v_streak->'missions'
   ) || v_xp_result;
 end;
 $$;

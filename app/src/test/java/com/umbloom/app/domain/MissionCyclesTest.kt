@@ -51,4 +51,27 @@ class MissionCyclesTest {
         assertEquals("ongoing", shown(MissionCycle.DAILY, done, ongoing))
         assertEquals("ongoing", shown(MissionCycle.DAILY, ongoing, done))
     }
+
+    @Test
+    fun streakMissionFollowsTheCurrentStreak() {
+        val streak = mission(MissionCycle.WEEKLY).copy(category = MissionCategory.STREAK, targetAmount = 7.0)
+        fun at(days: Int) = withStreakProgress(emptyMap(), listOf(streak), days)["m"]
+        assertNull(at(0))
+        assertEquals(3.0, at(3)!!.progress, 0.0)
+        assertEquals(MissionStatus.ONGOING, at(6)!!.status)
+        assertEquals(MissionStatus.COMPLETED, at(7)!!.status)
+        assertEquals(1.0, at(8)!!.progress, 0.0)
+        assertEquals(MissionStatus.COMPLETED, at(14)!!.status)
+    }
+
+    @Test
+    fun brokenStreakHidesOldProgressAndLeavesOtherMissionsAlone() {
+        val streak = mission(MissionCycle.WEEKLY).copy(id = "s", category = MissionCategory.STREAK, targetAmount = 7.0)
+        val rows = mapOf(
+            "s" to row("old", MissionStatus.ONGOING, "2026-12-18T01:00:00+00:00"),
+            "m" to row("other", MissionStatus.ONGOING, "2026-12-18T01:00:00+00:00")
+        )
+        val shown = withStreakProgress(rows, listOf(streak, mission(MissionCycle.DAILY)), 0)
+        assertEquals(setOf("m"), shown.keys)
+    }
 }

@@ -21,6 +21,7 @@ data class ActivityReceipt(
     @SerialName("co2_saved_kg") val co2SavedKg: Double? = null,
     @SerialName("xp_awarded") val xpAwarded: Int? = null,
     @SerialName("streak_days") val streakDays: Int? = null,
+    @SerialName("streak_bonus_xp") val streakBonusXp: Int = 0,
     @SerialName("total_xp") val totalXp: Int? = null,
     @SerialName("old_level") val oldLevel: Int? = null,
     @SerialName("new_level") val newLevel: Int? = null,

@@ -92,6 +92,7 @@ fun ActivityRewards(receipt: ActivityReceipt) {
         Text("Activity accepted", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         receipt.missionsCompleted.forEach { Text("Mission completed: $it", fontWeight = FontWeight.Bold) }
         receipt.xpAwarded?.let { Text("XP earned: +$it") }
+        if (receipt.streakBonusXp > 0) Text("Streak bonus: +${receipt.streakBonusXp} XP")
         receipt.totalXp?.let { Text("Total XP: $it") }
         receipt.co2SavedKg?.takeIf { it > 0 }?.let { Text("CO₂ saved: ${"%.2f".format(it)} kg") }
         receipt.streakDays?.let { Text("Streak: $it day(s)") }

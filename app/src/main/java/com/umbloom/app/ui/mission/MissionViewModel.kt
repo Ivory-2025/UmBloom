@@ -12,6 +12,7 @@ import com.umbloom.app.data.repository.FakeMissionRepository
 import com.umbloom.app.data.repository.MissionRepository
 import com.umbloom.app.data.repository.SupabaseMissionRepository
 import com.umbloom.app.domain.currentUserMissions
+import com.umbloom.app.domain.withStreakProgress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,7 +50,6 @@ class MissionViewModel(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val missionsRes = repository.getMissions()
             val userMissionsRes = repository.getUserMissions(userId)
-            observeStreak(userId)
 
             if (missionsRes.isSuccess && userMissionsRes.isSuccess) {
                 val missions = missionsRes.getOrDefault(emptyList())
@@ -60,9 +60,10 @@ class MissionViewModel(
                     it.copy(
                         isLoading = false,
                         missions = missions,
-                        userMissions = userMissionsMap
+                        userMissions = withStreakProgress(userMissionsMap, missions, it.streakDays)
                     )
                 }
+                loadStreak(userId)
             } else {
                 val err = missionsRes.exceptionOrNull()?.message
                     ?: userMissionsRes.exceptionOrNull()?.message
@@ -76,10 +77,16 @@ class MissionViewModel(
         }
     }
 
-    private fun observeStreak(userId: String = "user_default") {
+    /** Runs after every load, so the streak is up to date after a new activity. */
+    private fun loadStreak(userId: String) {
         viewModelScope.launch {
             repository.getUserStreak(userId).collect { streak ->
-                _uiState.update { it.copy(streakDays = streak) }
+                _uiState.update {
+                    it.copy(
+                        streakDays = streak,
+                        userMissions = withStreakProgress(it.userMissions, it.missions, streak)
+                    )
+                }
             }
         }
     }
