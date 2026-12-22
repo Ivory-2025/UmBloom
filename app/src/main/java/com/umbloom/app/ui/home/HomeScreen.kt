@@ -2,6 +2,8 @@ package com.umbloom.app.ui.home
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,6 +54,8 @@ import com.umbloom.app.domain.Level
 import com.umbloom.app.domain.Levels
 import com.umbloom.app.ui.theme.UMbloomTheme
 import com.umbloom.app.ui.auth.SessionViewModel
+import com.umbloom.app.ui.mission.MissionUiState
+import com.umbloom.app.ui.mission.MissionViewModel
 
 // Fixed game colours so the HUD looks the same in light and dark mode
 private val Ink = Color(0xFF1B3D1F)
@@ -63,15 +67,29 @@ private val DialogBg = Color(0xFFF6FBF4)
 @Composable
 fun HomeScreen(
     sessionViewModel: SessionViewModel,
+    missionViewModel: MissionViewModel,
     onOpenMissions: () -> Unit = {},
+    onOpenMission: (String) -> Unit = {},
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory())
 ) {
     val state by viewModel.state.collectAsState()
     val sessionState by sessionViewModel.uiState.collectAsState()
 
-    LaunchedEffect(Unit) { viewModel.load() }
+    val missionState by missionViewModel.uiState.collectAsState()
 
-    HomeContent(state = state, onRetry = viewModel::load, onOpenMissions = onOpenMissions)
+    LaunchedEffect(Unit) {
+        viewModel.load()
+        missionViewModel.loadMissions()
+    }
+
+    HomeContent(state = state, onRetry = viewModel::load, onOpenMissions = onOpenMissions) {
+        TodaysMissionsCard(
+            state = missionState,
+            onOpenMission = onOpenMission,
+            onSeeAll = onOpenMissions,
+            onRetry = { missionViewModel.loadMissions() }
+        )
+    }
 
     if (!sessionState.hasSeenIntro) {
         WelcomeGardenDialog(
@@ -197,7 +215,12 @@ private fun WelcomeGardenDialog(
 }
 
 @Composable
-fun HomeContent(state: HomeUiState, onRetry: () -> Unit, onOpenMissions: () -> Unit = {}) {
+fun HomeContent(
+    state: HomeUiState,
+    onRetry: () -> Unit,
+    onOpenMissions: () -> Unit = {},
+    cards: @Composable () -> Unit = {}
+) {
     when (state) {
         HomeUiState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
             CircularProgressIndicator()
@@ -213,22 +236,27 @@ fun HomeContent(state: HomeUiState, onRetry: () -> Unit, onOpenMissions: () -> U
             Spacer(Modifier.height(8.dp))
             Button(onClick = onOpenMissions) { Text("Browse missions") }
         }
-        is HomeUiState.Success -> GardenHome(state.stats, onOpenMissions)
+        is HomeUiState.Success -> GardenHome(state.stats, cards)
     }
 }
 
 @Composable
-private fun GardenHome(stats: UserStats, onOpenMissions: () -> Unit) {
+private fun GardenHome(stats: UserStats, cards: @Composable () -> Unit) {
     val level = Levels.forXp(stats.totalXp)
-    Box(Modifier.fillMaxSize()) {
-        val placed = stats.garden.mapNotNull { item ->
-            val sprite = GardenPlants.demo.find { it.code == item.code }
-            val x = item.col
-            val y = item.row
-            if (sprite != null && x != null && y != null) sprite.copy(col = x, row = y) else null
+    val placed = stats.garden.mapNotNull { item ->
+        val sprite = GardenPlants.demo.find { it.code == item.code }
+        val x = item.col
+        val y = item.row
+        if (sprite != null && x != null && y != null) sprite.copy(col = x, row = y) else null
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().height(400.dp)) {
+            GardenScene(placed)
+            Hud(stats, level)
         }
-        GardenScene(placed)
-        Hud(stats, level, onOpenMissions)
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            cards()
+        }
     }
 }
 
@@ -279,7 +307,7 @@ private fun PlantSprite(emoji: String, size: Dp, modifier: Modifier = Modifier) 
 // ---------------------------------------------------------------- HUD
 
 @Composable
-private fun Hud(stats: UserStats, level: Level, onOpenMissions: () -> Unit) {
+private fun Hud(stats: UserStats, level: Level) {
     val next = Levels.nextAfter(level)
     Column(
         Modifier.fillMaxWidth().padding(12.dp),
@@ -319,13 +347,6 @@ private fun Hud(stats: UserStats, level: Level, onOpenMissions: () -> Unit) {
             StatChip("🌍", "${"%.1f".format(stats.co2AvoidedKg)} kg CO₂")
             StatChip("✅", "${stats.verifiedActivities} verified")
         }
-
-        Button(
-            onClick = onOpenMissions,
-            colors = ButtonDefaults.buttonColors(containerColor = Leaf)
-        ) {
-            Text("Browse missions")
-        }
     }
 }
 
@@ -360,7 +381,9 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit
 @Composable
 private fun HomePreviewLevel2() {
     UMbloomTheme(dynamicColor = false) {
-        HomeContent(HomeUiState.Success(UserStats(130, 1.8, 4)), onRetry = {})
+        HomeContent(HomeUiState.Success(UserStats(130, 1.8, 4)), onRetry = {}) {
+            TodaysMissionsCard(MissionUiState(), onOpenMission = {}, onSeeAll = {}, onRetry = {})
+        }
     }
 }
 

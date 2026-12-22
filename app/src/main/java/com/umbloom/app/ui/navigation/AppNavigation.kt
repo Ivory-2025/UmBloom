@@ -171,7 +171,11 @@ fun AppNavigation(
             composable(Screen.Home.route) {
                 HomeScreen(
                     sessionViewModel = sessionViewModel,
-                    onOpenMissions = { navController.navigate(Screen.Missions.route) { launchSingleTop = true } }
+                    missionViewModel = missionViewModel,
+                    onOpenMissions = { navController.navigate(Screen.Missions.route) { launchSingleTop = true } },
+                    onOpenMission = { missionId ->
+                        navController.navigate(Screen.MissionDetail.createRoute(missionId))
+                    }
                 )
             }
 
