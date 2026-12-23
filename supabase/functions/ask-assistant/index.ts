@@ -6,6 +6,7 @@
 // - Only signed-in users can ask (the token is checked with Supabase Auth).
 // - Each user can ask DAILY_LIMIT questions per Malaysia day (ai_usage table).
 // - Gemini answers ONLY from the verified, active rows of the campus_facts table.
+// - Nearest bus stop or recycling point: calculated here from the locations table too.
 // - Walking routes: Gemini only picks the two places from the locations table. The
 //   distance and time come from OpenStreetMap's walking router, and this file writes
 //   the answer, so the AI never makes up a path. If the router is down, the answer
@@ -68,6 +69,19 @@ const WALKING_ROUTE_TOOL = {
   },
 };
 
+const NEAREST_PLACE_TOOL = {
+  name: "nearest_place",
+  description: "Finds the bus stop or recycling point nearest to a place on the UM campus.",
+  parameters: {
+    type: "object",
+    properties: {
+      from_code: { type: "string", description: "Code of the place the user is at, from the Places list, or UNKNOWN." },
+      kind: { type: "string", enum: ["bus_stop", "recycling"], description: "What the user is looking for." },
+    },
+    required: ["from_code", "kind"],
+  },
+};
+
 // Routes already looked up, so repeated questions do not call the router again.
 const walkCache = new Map<string, Walk>();
 let nextRouteCallAt = 0;
@@ -82,6 +96,11 @@ function straightLineM(a: Place, b: Place): number {
 function distanceText(metres: number): string {
   const rounded = Math.max(10, Math.round(metres / 10) * 10);
   return rounded < 1000 ? `${rounded} m` : `${(metres / 1000).toFixed(1)} km`;
+}
+
+function routeMapUrl(from: Place, to: Place): string {
+  return "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot" +
+    `&route=${from.lat},${from.lng};${to.lat},${to.lng}`;
 }
 
 // Returns null when there is no route that can be trusted.
@@ -140,8 +159,7 @@ async function routeReply(places: Place[], fromCode: unknown, toCode: unknown): 
   }
   if (from.code === to.code) return reply(200, `Both places are ${from.name}, so there is no route to walk.`);
 
-  const mapUrl = "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot" +
-    `&route=${from.lat},${from.lng};${to.lat},${to.lng}`;
+  const mapUrl = routeMapUrl(from, to);
   const walk = await findWalk(from, to);
   if (!walk) {
     return reply(
@@ -160,6 +178,35 @@ async function routeReply(places: Place[], fromCode: unknown, toCode: unknown): 
       "Some paths may be closed or gated, so follow the signs on campus.\n\n" +
       "Route data © OpenStreetMap contributors",
     mapUrl,
+  );
+}
+
+async function nearestReply(places: Place[], fromCode: unknown, kind: unknown): Promise<Response> {
+  const label = kind === "recycling" ? "recycling point" : "bus stop";
+  const options = places.filter((p) =>
+    p.code !== fromCode && (kind === "recycling" ? p.type.startsWith("recycling") : p.type === "bus_stop")
+  );
+  if (options.length === 0) return reply(200, `There is no ${label} on the campus map yet, so I can't say which is nearest.`);
+
+  const from = places.find((p) => p.code === fromCode);
+  if (!from) {
+    return reply(
+      200,
+      `Please name the place you are at, for example: "Which ${label} is nearest to FSKTM?"`,
+    );
+  }
+  const nearest = options.reduce((best, p) => straightLineM(from, p) < straightLineM(from, best) ? p : best);
+  const walk = await findWalk(from, nearest);
+  const minutes = walk && Math.max(1, Math.round(walk.seconds / 60));
+  return reply(
+    200,
+    `The nearest ${label} to ${from.name} on the campus map is ${nearest.name}, ` +
+      `about ${distanceText(straightLineM(from, nearest))} away in a straight line.` +
+      (walk
+        ? ` The walk is about ${distanceText(walk.metres)}, around ${minutes} ${minutes === 1 ? "minute" : "minutes"}.` +
+          "\n\nRoute data © OpenStreetMap contributors"
+        : ""),
+    routeMapUrl(from, nearest),
   );
 }
 
@@ -238,7 +285,9 @@ Deno.serve(async (req) => {
 If the user asks for a route, the way, the distance or the walking time between places
 (for example "shortest route from KK8 to the library"), call walking_route with the codes from
 the Places list and do not answer in text. Use UNKNOWN for a place that is missing or not in the list.
-Choose a bus stop only if the user says bus stop. If the user asks which bus to take, or for a bus
+If the user asks for the nearest bus stop or the nearest recycling bin or recycling point,
+call nearest_place and do not answer in text.
+Choose a bus stop for walking_route only if the user says bus stop. If the user asks which bus to take, or for a bus
 or driving route, do not call walking_route: answer only from the campus facts.`;
   const placeText = places.length === 0 ? "" : `
 
@@ -265,7 +314,7 @@ ${factText}${placeText}`;
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: rules }] },
           contents: [{ role: "user", parts: [{ text: question }] }],
-          ...(places.length > 0 && { tools: [{ functionDeclarations: [WALKING_ROUTE_TOOL] }] }),
+          ...(places.length > 0 && { tools: [{ functionDeclarations: [WALKING_ROUTE_TOOL, NEAREST_PLACE_TOOL] }] }),
           generationConfig: { temperature: 0.2, maxOutputTokens: 300 },
         }),
       },
@@ -277,8 +326,9 @@ ${factText}${placeText}`;
     const data = await geminiRes.json();
     const parts: { text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }[] =
       data?.candidates?.[0]?.content?.parts ?? [];
-    const call = parts.find((p) => p.functionCall?.name === "walking_route")?.functionCall;
-    if (call) return await routeReply(places, call.args?.from_code, call.args?.to_code);
+    const call = parts.find((p) => p.functionCall)?.functionCall;
+    if (call?.name === "walking_route") return await routeReply(places, call.args?.from_code, call.args?.to_code);
+    if (call?.name === "nearest_place") return await nearestReply(places, call.args?.from_code, call.args?.kind);
 
     const answer = parts
       .map((p: { text?: string }) => p.text ?? "")

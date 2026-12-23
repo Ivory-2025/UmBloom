@@ -32,6 +32,18 @@ class MissionCyclesTest {
     }
 
     @Test
+    fun deadlineIsTonightSundayOrTheEndDate() {
+        assertEquals("Today, 11:59 PM", missionDeadline(mission(MissionCycle.DAILY), now))
+        val weekly = mission(MissionCycle.WEEKLY)
+        assertEquals("Sunday 27 Dec, 11:59 PM", missionDeadline(weekly, now))
+        assertEquals("Thursday 24 Dec, 11:59 PM", missionDeadline(weekly.copy(endDate = "2026-12-24"), now))
+        assertEquals("Ended on Sunday 20 Dec", missionDeadline(weekly.copy(endDate = "2026-12-20"), now))
+        assertEquals("Today, 11:59 PM", missionDeadline(weekly.copy(category = MissionCategory.STREAK), now))
+        // 27 December 23:30 in Malaysia is still the same week
+        assertEquals("Today, 11:59 PM", missionDeadline(weekly, Instant.parse("2026-12-27T15:30:00Z")))
+    }
+
+    @Test
     fun dailyMissionFinishedTodayStaysCompleted() {
         val r = row("a", MissionStatus.COMPLETED, "2026-12-21T16:05:00+00:00", "2026-12-21T16:10:00.123456+00:00")
         assertEquals("a", shown(MissionCycle.DAILY, r))

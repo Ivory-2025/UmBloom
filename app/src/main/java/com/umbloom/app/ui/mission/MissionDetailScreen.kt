@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +55,7 @@ import com.umbloom.app.data.model.MissionCategory
 import com.umbloom.app.data.model.MissionCycle
 import com.umbloom.app.data.model.MissionStatus
 import com.umbloom.app.data.model.UserMission
+import com.umbloom.app.domain.missionDeadline
 import com.umbloom.app.ui.components.ErrorView
 import com.umbloom.app.ui.components.LoadingView
 import com.umbloom.app.ui.theme.AmberXP
@@ -275,6 +277,24 @@ fun MissionDetailScreen(
                                         else "Validity: Reset ${mission.cycle.displayName.lowercase()}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MutedSlate
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Schedule,
+                                        contentDescription = null,
+                                        tint = BotanicalGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Deadline: ${missionDeadline(mission)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CharcoalText
                                     )
                                 }
                             }

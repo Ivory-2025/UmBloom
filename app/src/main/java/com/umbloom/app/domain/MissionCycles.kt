@@ -7,9 +7,12 @@ import com.umbloom.app.data.model.MissionStatus
 import com.umbloom.app.data.model.UserMission
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 private val MALAYSIA: ZoneId = ZoneId.of("Asia/Kuala_Lumpur")
 
@@ -21,6 +24,24 @@ fun cycleStart(cycle: MissionCycle, now: Instant): Instant {
         MissionCycle.WEEKLY -> today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     }
     return firstDay.atStartOfDay(MALAYSIA).toInstant()
+}
+
+/**
+ * The last moment that counts for the current cycle, in Malaysia time: tonight for daily and
+ * streak missions, Sunday night for weekly ones, or the mission's own end date if that is earlier.
+ */
+fun missionDeadline(mission: Mission, now: Instant = Instant.now()): String {
+    val today = now.atZone(MALAYSIA).toLocalDate()
+    val cycleEnd = if (mission.cycle == MissionCycle.DAILY || mission.category == MissionCategory.STREAK) today
+        else today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+    val endDate = mission.endDate?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+    val lastDay = if (endDate != null && endDate < cycleEnd) endDate else cycleEnd
+    val dayText = lastDay.format(DateTimeFormatter.ofPattern("EEEE d MMM", Locale.ENGLISH))
+    return when {
+        lastDay < today -> "Ended on $dayText"
+        lastDay == today -> "Today, 11:59 PM"
+        else -> "$dayText, 11:59 PM"
+    }
 }
 
 /**
