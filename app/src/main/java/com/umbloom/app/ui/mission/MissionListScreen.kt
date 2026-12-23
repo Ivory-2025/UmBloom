@@ -649,7 +649,7 @@ fun CompactMissionCard(
                             modifier = Modifier.height(32.dp)
                         ) {
                             Text(
-                                text = "Start Mission",
+                                text = if (status == MissionStatus.ONGOING) "Continue" else "Start Mission",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = BotanicalGreen

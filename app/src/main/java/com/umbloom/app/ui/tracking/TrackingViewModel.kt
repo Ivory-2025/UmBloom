@@ -64,6 +64,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
 
     private var sessionReplay = false
     private var sessionCycling = false
+    val isReplaying: Boolean get() = sessionReplay
     private val activityRepository = WalkingActivityRepository()
 
     var locationGranted by mutableStateOf(false)
@@ -71,6 +72,8 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
     var accuracyM by mutableStateOf<Float?>(null)
     var distanceSoFarM by mutableStateOf(0)
     var pointsUsed by mutableStateOf(0)
+    var elapsedSec by mutableStateOf(0L)
+    var remainingM by mutableStateOf<Int?>(null)
     var liveSteps by mutableStateOf<Int?>(null)
     var stepSensorMissing by mutableStateOf(false)
 
@@ -118,7 +121,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         sessionReplay = useReplay
         sessionCycling = cycling
         isTracking = true
-        distanceSoFarM = 0; pointsUsed = 0; liveSteps = null; stepSensorMissing = false
+        distanceSoFarM = 0; pointsUsed = 0; elapsedSec = 0; remainingM = null; liveSteps = null; stepSensorMissing = false
 
         val s = TrackingSession(destLat = dest.lat, destLng = dest.lng)
         session = s
@@ -137,10 +140,13 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
 
         job = viewModelScope.launch {
             val arrived = source.samples().firstOrNull { sample ->
-                val done = s.onSample(sample)
+                val done = s.onSample(sample, if (sessionReplay) null else liveSteps)
                 accuracyM = sample.accuracyM
                 distanceSoFarM = s.distanceM.toInt()
                 pointsUsed = s.acceptedPoints
+                elapsedSec = s.elapsedSec
+                remainingM = s.remainingM?.toInt()
+                if (sessionReplay && !sessionCycling) liveSteps = simulatedSteps(s.distanceM)
                 done
             } != null
             finish(arrived)
@@ -200,6 +206,8 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun simulatedSteps(distanceM: Double) = (distanceM / 1000.0 * stepsPerKm).toInt()
+
     private fun finish(arrived: Boolean) {
         isTracking = false
         stepsJob?.cancel()
@@ -207,7 +215,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         if (r == null) {
             status = "No usable location points yet"
         } else {
-            val steps = if (sessionReplay) (r.distanceM / 1000.0 * stepsPerKm).toInt() else (liveSteps ?: 0)
+            val steps = if (sessionReplay) simulatedSteps(r.distanceM) else (liveSteps ?: 0)
             outcome = SessionOutcome(
                 arrived, r, steps, sessionReplay, liveSteps != null && !stepSensorMissing, sessionCycling
             )

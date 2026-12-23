@@ -156,27 +156,31 @@ fun TrackingScreen(
             }
         }
 
-        if (vm.isTracking) {
-            Button(onClick = { vm.stop() }, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
-            Text("Points used: ${vm.pointsUsed}  |  Distance so far: ${vm.distanceSoFarM} m")
-            if (!vm.useReplay && !cycling) {
-                Text(
-                    when {
-                        vm.stepSensorMissing -> "Steps: step sensor not available on this device"
-                        !vm.stepsEnabled -> "Steps: allow Physical activity permission to count steps"
-                        else -> "Steps so far: ${vm.liveSteps ?: 0}"
-                    }
-                )
-            }
-        } else {
-            val ready = vm.useReplay || (vm.accuracyM?.let { it <= GPS_GATE_M } == true)
-            Button(
-                onClick = { vm.start(cycling) },
-                enabled = vm.canStart,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (ready) "Start" else "Locating...") }
-        }
+        val ready = vm.useReplay || (vm.accuracyM?.let { it <= GPS_GATE_M } == true)
+        Button(
+            onClick = { vm.start(cycling) },
+            enabled = vm.canStart,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (ready) "Start" else "Locating...") }
 
         Text(vm.status)
+    }
+
+    if (vm.isTracking) {
+        TrackingPopup(
+            destination = vm.selectedPlace?.name.orEmpty(),
+            cycling = cycling,
+            steps = vm.liveSteps,
+            stepsHint = when {
+                vm.isReplaying -> "Replay with simulated steps"
+                vm.stepSensorMissing -> "This phone has no step sensor"
+                !vm.stepsEnabled -> "Allow Physical activity to count steps"
+                else -> null
+            },
+            distanceM = vm.distanceSoFarM,
+            elapsedSec = vm.elapsedSec,
+            remainingM = vm.remainingM,
+            onStop = { vm.stop() }
+        )
     }
 }
