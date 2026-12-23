@@ -5,30 +5,29 @@
 -- ==============================================================================
 
 -- 1. Emission factors -----------------------------------------------------------
--- CO2 avoided = distance (km) x the active 'average_car' factor.
--- To use a newer factor: set is_active = false on the old row, then insert the new
--- row. Activities that are already saved keep the CO2 they were given.
+-- CO2 avoided = distance (km) x the 'average_car' factor.
+-- To use a newer factor, update that row and its source. Activities that are already
+-- saved keep the CO2 they were given.
 create table if not exists public.emission_factors (
-  id              int primary key generated always as identity,
-  mode            text    not null,
-  kg_co2e_per_km  numeric not null check (kg_co2e_per_km > 0),
-  source          text    not null,
-  source_url      text    not null,
-  published_year  int     not null,
-  is_active       boolean not null default true,
-  created_at      timestamptz not null default now()
+  id       uuid primary key default gen_random_uuid(),
+  code     text    not null unique,
+  name     text    not null,
+  value    numeric not null check (value >= 0),
+  unit     text    not null,
+  formula  text,
+  source   text,
+  notes    text
 );
 
--- Only one factor per mode can be active
-create unique index if not exists emission_factors_one_active_idx
-  on public.emission_factors (mode) where is_active;
+-- Keep all the decimals of the published factor
+alter table public.emission_factors alter column value type numeric;
 
-insert into public.emission_factors (mode, kg_co2e_per_km, source, source_url, published_year)
-select 'average_car', 0.16591,
-       'UK Government GHG Conversion Factors for Company Reporting 2026 (DESNZ): average car, unknown fuel, per km',
-       'https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026',
-       2026
-where not exists (select 1 from public.emission_factors where mode = 'average_car');
+insert into public.emission_factors (code, name, value, unit, formula, source, notes)
+values ('average_car', 'Average car, unknown fuel', 0.16591, 'kg CO2e per km',
+        'CO2 avoided = distance in km x value',
+        'UK Government GHG Conversion Factors for Company Reporting 2026 (DESNZ)',
+        'https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026')
+on conflict (code) do nothing;
 
 -- Signed-in users can read the factor and its source; the app can never change it
 alter table public.emission_factors enable row level security;
@@ -74,7 +73,7 @@ begin
       p_type,
       case when p_distance_m between 0 and 1000000 then p_distance_m else 0 end,
       case when p_duration_s between 0 and 1000000 then p_duration_s else 0 end,
-      case when p_speed_kmh  between 0 and 1000000 then p_speed_kmh  else 0 end,
+      case when p_speed_kmh  between 0 and 100000  then p_speed_kmh  else 0 end,
       greatest(coalesce(p_steps, 0), 0),
       0, 0, false, p_reason, now()
     );

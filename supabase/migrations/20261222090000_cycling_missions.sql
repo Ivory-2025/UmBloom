@@ -9,12 +9,15 @@ alter table public.verification_rules
   add column if not exists activity_type text not null default 'walking';
 alter table public.verification_rules
   add column if not exists min_speed_kmh numeric not null default 0;
+-- A name for each rule. Some databases already have this column and require it.
+alter table public.verification_rules
+  add column if not exists rule_code text;
 
 -- Starting values for cycling: tune them with real rides. Steps are not checked,
 -- and an average below 8 km/h is walking pace.
 insert into public.verification_rules
-  (is_active, activity_type, min_steps, min_speed_kmh, max_speed_kmh, min_distance_m, min_duration_s)
-select true, 'cycling', 0, 8, 25, 500, 120
+  (rule_code, is_active, activity_type, min_steps, min_speed_kmh, max_speed_kmh, min_distance_m, min_duration_s)
+select 'CYCLE_DEFAULT', true, 'cycling', 0, 8, 25, 500, 120
 where not exists (select 1 from public.verification_rules where activity_type = 'cycling');
 
 -- Missions are matched by id or title, because a mission added by hand has another id.

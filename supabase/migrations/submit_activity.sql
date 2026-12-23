@@ -101,10 +101,9 @@ begin
   end if;
 
   -- 5. CO2 saved and XP
-  select kg_co2e_per_km into v_factor from emission_factors
-  where mode = 'average_car' and is_active;
+  select value into v_factor from emission_factors where code = 'average_car';
   if not found then
-    raise exception 'no active emission factor for average_car';
+    raise exception 'no emission factor for average_car';
   end if;
   v_co2 := (p_distance_m / 1000.0) * v_factor;
   v_xp  := 30;
