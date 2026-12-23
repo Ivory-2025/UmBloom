@@ -499,6 +499,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         }
 
     private fun friendlyAuthError(e: Exception): String {
+        // Only the first line: the rest holds the request headers, which can include a login token.
+        Log.w(TAG, "Auth request failed: ${e.message?.lineSequence()?.firstOrNull()}")
         val raw = (e.message ?: "").lowercase()
         return when {
             "invalid login credentials" in raw -> "Wrong email or password."
@@ -513,8 +515,11 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 "That password is too weak. Use at least 6 characters."
             "unable to resolve host" in raw || "timeout" in raw || "failed to connect" in raw ||
                     "network" in raw -> "No connection to the server. Check your internet and try again."
-            raw.isBlank() -> "Something went wrong. Please try again."
-            else -> e.message ?: "Something went wrong. Please try again."
+            "error sending" in raw && "email" in raw ->
+                "We couldn't send the email. Please try again later."
+            "not authorized" in raw && "email" in raw ->
+                "We can't send emails to this address yet."
+            else -> "Something went wrong. Please try again."
         }
     }
 

@@ -30,27 +30,29 @@ fun WalkingResultScreen(
     isSubmitting: Boolean,
     receipt: ActivityReceipt?,
     error: String?,
+    doneLabel: String,
     onSubmit: () -> Unit,
     onRetryWalk: () -> Unit,
     onDone: () -> Unit
 ) {
     // A replayed route can be submitted in debug builds only (tests and the demo video).
     val replayBlocked = outcome.replayed && !BuildConfig.DEBUG
+    val trip = if (outcome.cycling) "ride" else "walk"
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
-            if (outcome.arrived) "Destination reached" else "Walk ended before arrival",
+            if (outcome.arrived) "Destination reached" else "${trip.replaceFirstChar { it.uppercase() }} ended before arrival",
             style = MaterialTheme.typography.headlineSmall
         )
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Walk summary", style = MaterialTheme.typography.titleMedium)
+                Text("${trip.replaceFirstChar { it.uppercase() }} summary", style = MaterialTheme.typography.titleMedium)
                 Text("Distance: ${outcome.result.distanceM.toInt()} m")
                 Text("Duration: ${outcome.result.durationSec} s")
-                Text(if (outcome.stepsAvailable || outcome.replayed) "Steps: ${outcome.steps}" else "Steps unavailable")
-                if (outcome.replayed) Text("Debug replay (simulated steps)", color = MaterialTheme.colorScheme.secondary)
+                if (!outcome.cycling) Text(if (outcome.stepsAvailable || outcome.replayed) "Steps: ${outcome.steps}" else "Steps unavailable")
+                if (outcome.replayed) Text(if (outcome.cycling) "Debug replay" else "Debug replay (simulated steps)", color = MaterialTheme.colorScheme.secondary)
             }
         }
         when {
@@ -61,10 +63,10 @@ fun WalkingResultScreen(
             }
             replayBlocked -> Text("Debug replay. Replays can only be submitted from a debug build.")
             !outcome.arrived -> Text("Reach the destination to submit this mission.")
-            missionId == null -> Text("This walk was not linked to a mission.")
-            !outcome.stepsAvailable && !outcome.replayed ->
+            missionId == null -> Text("This $trip was not linked to a mission, so it does not count. Start one under Missions first.")
+            !outcome.stepsAvailable && !outcome.replayed && !outcome.cycling ->
                 Text("Step data was unavailable. Allow physical activity access and try another walk.")
-            outcome.result.durationSec <= 0 -> Text("The walk needs a measurable duration.")
+            outcome.result.durationSec <= 0 -> Text("The $trip needs a measurable duration.")
             else -> {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(onClick = onSubmit, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth()) {
@@ -75,11 +77,11 @@ fun WalkingResultScreen(
         }
         if (receipt?.accepted != true) {
             OutlinedButton(onClick = onRetryWalk, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth()) {
-                Text("Start another walk")
+                Text("Start another $trip")
             }
         }
         Button(onClick = onDone, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth()) {
-            Text(if (missionId == null) "Back to map" else "Back to mission")
+            Text(doneLabel)
         }
     }
 }
@@ -89,7 +91,9 @@ fun WalkingResultScreen(
 fun ActivityRewards(receipt: ActivityReceipt) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Activity accepted", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        receipt.missionsCompleted.forEach { Text("Mission completed: $it", fontWeight = FontWeight.Bold) }
         receipt.xpAwarded?.let { Text("XP earned: +$it") }
+        if (receipt.streakBonusXp > 0) Text("Streak bonus: +${receipt.streakBonusXp} XP")
         receipt.totalXp?.let { Text("Total XP: $it") }
         receipt.co2SavedKg?.takeIf { it > 0 }?.let { Text("CO₂ saved: ${"%.2f".format(it)} kg") }
         receipt.streakDays?.let { Text("Streak: $it day(s)") }
@@ -110,7 +114,7 @@ fun ActivityRewards(receipt: ActivityReceipt) {
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))) {
             Text(
-                "Eco tip: every 1 km you walk instead of driving saves about 0.17 kg of CO₂.",
+                "Eco tip: every 1 km you walk or cycle instead of driving saves about 0.17 kg of CO₂.",
                 Modifier.padding(12.dp)
             )
         }

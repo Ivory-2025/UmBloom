@@ -72,6 +72,9 @@ import com.umbloom.app.ui.auth.CollegeOptions
 import com.umbloom.app.ui.auth.FacultyOptions
 import com.umbloom.app.ui.auth.SessionUiState
 import com.umbloom.app.ui.auth.SessionViewModel
+import com.umbloom.app.ui.garden.BadgesCard
+import com.umbloom.app.ui.garden.GardenUiState
+import com.umbloom.app.ui.garden.GardenViewModel
 import com.umbloom.app.ui.home.HomeUiState
 import com.umbloom.app.ui.home.HomeViewModel
 
@@ -82,21 +85,29 @@ private val SoftBg = Color(0xFFF6F5EF)
 private val MutedText = Color(0xFF5D725F)
 private val Danger = Color(0xFFB5443F)
 
-/** Profile page: account details, live statistics, edit dialog and sign out. */
+/** Profile page: account details, live statistics, badges, edit dialog and sign out. */
 @Composable
 fun ProfileScreen(
     sessionViewModel: SessionViewModel,
-    statsViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory())
+    statsViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory()),
+    gardenViewModel: GardenViewModel = viewModel(factory = GardenViewModel.Factory)
 ) {
     val session by sessionViewModel.uiState.collectAsState()
     val stats by statsViewModel.state.collectAsState()
 
-    // Reload each time the page opens, so XP from a new activity shows up.
-    LaunchedEffect(Unit) { statsViewModel.load() }
+    val garden by gardenViewModel.state.collectAsState()
+
+    // Reload each time the page opens, so XP and badges from a new activity show up.
+    LaunchedEffect(Unit) {
+        statsViewModel.load()
+        gardenViewModel.load()
+    }
 
     ProfileContent(
         session = session,
         stats = stats,
+        garden = garden,
+        onReloadGarden = gardenViewModel::load,
         onReloadProfile = sessionViewModel::reloadProfile,
         onReloadStats = statsViewModel::load,
         onSave = sessionViewModel::saveProfile,
@@ -109,6 +120,8 @@ fun ProfileScreen(
 private fun ProfileContent(
     session: SessionUiState,
     stats: HomeUiState,
+    garden: GardenUiState,
+    onReloadGarden: () -> Unit,
     onReloadProfile: () -> Unit,
     onReloadStats: () -> Unit,
     onSave: (
@@ -300,6 +313,10 @@ private fun ProfileContent(
                     }
                 }
             }
+        }
+
+        item {
+            BadgesCard(garden, onRetry = onReloadGarden, modifier = Modifier.padding(horizontal = 16.dp))
         }
 
         item {
@@ -1001,6 +1018,8 @@ private fun ProfileScreenPreview() {
         stats = HomeUiState.Success(
             UserStats(totalXp = 130, co2AvoidedKg = 1.8, verifiedActivities = 4)
         ),
+        garden = GardenUiState(),
+        onReloadGarden = {},
         onReloadProfile = {},
         onReloadStats = {},
         onSave = { _, _, _, _, _ -> },

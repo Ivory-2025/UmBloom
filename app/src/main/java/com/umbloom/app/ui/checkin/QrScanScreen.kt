@@ -64,7 +64,7 @@ import java.util.concurrent.Executors
  * (an "umbloom:" prefix is also accepted).
  */
 @Composable
-fun QrScanScreen(onDone: () -> Unit) {
+fun QrScanScreen(onDone: () -> Unit, onCheckedIn: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { WalkingActivityRepository() }
@@ -104,6 +104,7 @@ fun QrScanScreen(onDone: () -> Unit) {
                 } else {
                     repository.checkInBus(stopCode, fix.lat, fix.lng)
                 }
+                if (receipt?.accepted == true) onCheckedIn()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SecurityException) {
@@ -132,7 +133,7 @@ fun QrScanScreen(onDone: () -> Unit) {
                     Text("Scan again")
                 }
             }
-            Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Back to map") }
+            Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Done") }
         }
         return
     }

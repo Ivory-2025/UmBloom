@@ -16,14 +16,35 @@ data class LeaderboardEntry(
     @SerialName("is_me") val isMe: Boolean = false
 )
 
+/** One row of the leaderboard_groups view: a faculty or a residential college. */
+@Serializable
+data class GroupEntry(
+    val kind: String,
+    val code: String,
+    val rank: Int,
+    val members: Int,
+    /** Null for small groups, so a total never reveals one student's XP. */
+    @SerialName("total_xp") val totalXp: Long? = null,
+    @SerialName("is_mine") val isMine: Boolean = false
+)
+
 interface LeaderboardRepository {
+    suspend fun getGroups(): Result<List<GroupEntry>>
     suspend fun getLeaderboard(): Result<List<LeaderboardEntry>>
 }
 
 class FakeLeaderboardRepository : LeaderboardRepository {
     override suspend fun getLeaderboard(): Result<List<LeaderboardEntry>> = Result.success(fakeEntries)
+    override suspend fun getGroups(): Result<List<GroupEntry>> = Result.success(fakeGroups)
 
     companion object {
+        val fakeGroups = listOf(
+            GroupEntry("faculty", "FSKTM", 1, 12, 2400, isMine = true),
+            GroupEntry("faculty", "FOE", 2, 8, 1650),
+            GroupEntry("faculty", "FOL", 3, 1),
+            GroupEntry("college", "KK8", 1, 9, 1900, isMine = true),
+            GroupEntry("college", "KK12", 2, 5, 900)
+        )
         private val people = listOf(
             "Aina" to "FSKTM", "Haziq" to "Engineering", "Mei Ling" to "FBEc", "Arjun" to "Science",
             "Sofea" to "FSKTM", "Daniel" to "Law", "Nurul" to "Education", "Winny" to "FSKTM",
@@ -51,11 +72,20 @@ class FakeLeaderboardRepository : LeaderboardRepository {
     }
 }
 
-/** Reads the individual leaderboard from Supabase. */
+/** Reads the leaderboards from Supabase. */
 class SupabaseLeaderboardRepository : LeaderboardRepository {
     override suspend fun getLeaderboard(): Result<List<LeaderboardEntry>> = try {
         val client = com.umbloom.app.data.remote.requireBackend()
         Result.success(client.postgrest["leaderboard_individual"].select().decodeList())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    override suspend fun getGroups(): Result<List<GroupEntry>> = try {
+        val client = com.umbloom.app.data.remote.requireBackend()
+        Result.success(client.postgrest["leaderboard_groups"].select().decodeList())
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {

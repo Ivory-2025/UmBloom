@@ -9,8 +9,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -35,16 +33,11 @@ class SupabaseMissionRepository : MissionRepository {
 
     override fun getUserStreak(userId: String): Flow<Int> = flow {
         val client = requireBackend()
-        val id = client.requireUserId()
-        val row = client.postgrest["profiles"].select(
-            columns = io.github.jan.supabase.postgrest.query.Columns.list("streak_days")
-        ) { filter { eq("id", id) } }.decodeSingle<StreakRow>()
-        emit(row.streak ?: 0)
+        client.requireUserId()
+        // 0 after a missed day; profiles.streak_days itself only changes on the next activity
+        emit(client.postgrest.rpc("get_my_streak").decodeAs<Int>())
     }.catch { e -> if (e is CancellationException) throw e }
 }
-
-@Serializable
-private data class StreakRow(@SerialName("streak_days") val streak: Int? = null)
 
 private suspend inline fun <T> resultOf(block: () -> T): Result<T> = try {
     Result.success(block())

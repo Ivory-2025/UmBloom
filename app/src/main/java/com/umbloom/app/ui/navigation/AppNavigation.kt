@@ -1,6 +1,7 @@
 package com.umbloom.app.ui.navigation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -18,6 +19,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.umbloom.app.data.model.MissionCategory
+import com.umbloom.app.domain.ongoingWalkingMission
 import com.umbloom.app.ui.auth.LoginScreen
 import com.umbloom.app.ui.auth.OnboardingScreen
 import com.umbloom.app.ui.auth.SessionViewModel
@@ -26,7 +29,6 @@ import com.umbloom.app.ui.mission.MissionDetailScreen
 import com.umbloom.app.ui.mission.MissionListScreen
 import com.umbloom.app.ui.mission.MissionViewModel
 import com.umbloom.app.ui.leaderboard.LeaderboardScreen
-import com.umbloom.app.ui.garden.GardenScreen
 import com.umbloom.app.ui.assistant.AssistantScreen
 import com.umbloom.app.ui.theme.WarmCreamBg
 import com.umbloom.app.ui.home.HomeScreen
@@ -67,8 +69,7 @@ fun AppNavigation(
                 AppTopBar(
                     currentRoute = currentRoute,
                     onLeaderboard = { openSecondary(Screen.Leaderboard.route) },
-                    onAiHelp = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } },
-                    onProfile = { openSecondary(Screen.Profile.route) }
+                    onAiHelp = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } }
                 )
             }
         },
@@ -123,7 +124,9 @@ fun AppNavigation(
         NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = Modifier.padding(innerPadding)
+            // Without consumeWindowInsets, a page with its own Scaffold (Missions) adds the status
+            // bar height a second time and shows an empty band under the top bar.
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         ) {
             composable(Screen.Login.route) {
                 LoginScreen(
@@ -170,7 +173,11 @@ fun AppNavigation(
             composable(Screen.Home.route) {
                 HomeScreen(
                     sessionViewModel = sessionViewModel,
-                    onOpenMissions = { navController.navigate(Screen.Missions.route) { launchSingleTop = true } }
+                    missionViewModel = missionViewModel,
+                    onOpenMissions = { navController.navigate(Screen.Missions.route) { launchSingleTop = true } },
+                    onOpenMission = { missionId ->
+                        navController.navigate(Screen.MissionDetail.createRoute(missionId))
+                    }
                 )
             }
 
@@ -186,10 +193,15 @@ fun AppNavigation(
             }
 
             composable(Screen.ShuttleCheckIn.route) {
-                com.umbloom.app.ui.checkin.QrScanScreen(onDone = { navController.popBackStack() })
+                com.umbloom.app.ui.checkin.QrScanScreen(
+                    onDone = { navController.popBackStack() },
+                    onCheckedIn = { missionViewModel.loadMissions() }
+                )
             }
 
             composable(Screen.Tracking.route) {
+                val missionState by missionViewModel.uiState.collectAsState()
+
                 Column {
                     androidx.compose.material3.TextButton(
                         onClick = { navController.popBackStack() }
@@ -198,6 +210,9 @@ fun AppNavigation(
                     }
 
                     com.umbloom.app.ui.tracking.TrackingScreen(
+                        missionId = ongoingWalkingMission(missionState.missions, missionState.userMissions)?.id,
+                        doneLabel = "Back to map",
+                        onAccepted = { missionViewModel.loadMissions() },
                         onDone = { navController.popBackStack() }
                     )
                 }
@@ -210,10 +225,6 @@ fun AppNavigation(
                         navController.navigate(Screen.MissionDetail.createRoute(missionId))
                     }
                 )
-            }
-
-            composable(Screen.MyGarden.route) {
-                GardenScreen()
             }
 
             composable(Screen.Leaderboard.route) {
@@ -233,9 +244,10 @@ fun AppNavigation(
                     missionId = missionId,
                     viewModel = missionViewModel,
                     onBackClick = { navController.popBackStack() },
-                    onMissionStarted = {
+                    onMissionStarted = { category ->
                         navController.navigate(
-                            Screen.MissionTracking.createRoute(missionId)
+                            if (category == MissionCategory.SHUTTLE_BUS) Screen.ShuttleCheckIn.route
+                            else Screen.MissionTracking.createRoute(missionId)
                         )
                     }
                 )
@@ -243,6 +255,8 @@ fun AppNavigation(
 
             composable(Screen.MissionTracking.route) { entry ->
                 val missionId = entry.arguments?.getString("missionId")
+                val missionState by missionViewModel.uiState.collectAsState()
+                val category = missionState.missions.find { it.id == missionId }?.category
 
                 Column {
                     androidx.compose.material3.TextButton(
@@ -253,10 +267,9 @@ fun AppNavigation(
 
                     com.umbloom.app.ui.tracking.TrackingScreen(
                         missionId = missionId,
-                        onDone = {
-                            missionViewModel.loadMissions()
-                            navController.popBackStack()
-                        }
+                        cycling = category == MissionCategory.CYCLING,
+                        onAccepted = { missionViewModel.loadMissions() },
+                        onDone = { navController.popBackStack() }
                     )
                 }
             }

@@ -2,9 +2,7 @@ package com.umbloom.app.ui.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocalFlorist
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Task
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -23,7 +21,6 @@ sealed class Screen(val route: String) {
             "mission_tracking/${android.net.Uri.encode(missionId)}"
     }
     object Missions : Screen("missions")
-    object MyGarden : Screen("my_garden")
     object Leaderboard : Screen("leaderboard")
     object AIAssistant : Screen("ai_assistant")
     object MissionDetail : Screen("mission_detail/{missionId}") {
@@ -42,11 +39,8 @@ val bottomNavItems = listOf(
     BottomNavItem(Screen.Home.route, "Home", Icons.Default.Home),
     BottomNavItem(Screen.CampusMap.route, "Map", Icons.Default.Map),
     BottomNavItem(Screen.Missions.route, "Missions", Icons.Default.Task),
-    BottomNavItem(Screen.MyGarden.route, "Garden", Icons.Default.LocalFlorist)
+    BottomNavItem(Screen.Profile.route, "Profile", Icons.Default.Person)
 )
 
-// Secondary destinations live in the top bar (Ranks, Profile, AI Help) instead of the bottom bar.
-val secondaryRoutes = listOf(
-    Screen.Leaderboard.route,
-    Screen.Profile.route
-)
+// Opened from the top bar instead of the bottom bar. AI Help hides the top bar, so it is not listed.
+val secondaryRoutes = listOf(Screen.Leaderboard.route)

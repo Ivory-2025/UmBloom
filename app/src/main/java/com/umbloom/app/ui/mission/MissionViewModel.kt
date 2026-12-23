@@ -6,9 +6,13 @@ import com.umbloom.app.data.model.Mission
 import com.umbloom.app.data.model.MissionCategory
 import com.umbloom.app.data.model.MissionCycle
 import com.umbloom.app.data.model.UserMission
+import com.umbloom.app.data.remote.asUserMessage
+import com.umbloom.app.data.remote.userMessage
 import com.umbloom.app.data.repository.FakeMissionRepository
 import com.umbloom.app.data.repository.MissionRepository
 import com.umbloom.app.data.repository.SupabaseMissionRepository
+import com.umbloom.app.domain.currentUserMissions
+import com.umbloom.app.domain.withStreakProgress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,38 +50,43 @@ class MissionViewModel(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val missionsRes = repository.getMissions()
             val userMissionsRes = repository.getUserMissions(userId)
-            observeStreak(userId)
 
             if (missionsRes.isSuccess && userMissionsRes.isSuccess) {
                 val missions = missionsRes.getOrDefault(emptyList())
                 val userMissionsList = userMissionsRes.getOrDefault(emptyList())
-                val userMissionsMap = userMissionsList.associateBy { it.missionId }
+                val userMissionsMap = currentUserMissions(missions, userMissionsList)
 
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         missions = missions,
-                        userMissions = userMissionsMap
+                        userMissions = withStreakProgress(userMissionsMap, missions, it.streakDays)
                     )
                 }
+                loadStreak(userId)
             } else {
                 val err = missionsRes.exceptionOrNull()?.message
                     ?: userMissionsRes.exceptionOrNull()?.message
-                    ?: "Failed to load missions"
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        errorMessage = err
+                        errorMessage = err.asUserMessage("Failed to load missions")
                     )
                 }
             }
         }
     }
 
-    private fun observeStreak(userId: String = "user_default") {
+    /** Runs after every load, so the streak is up to date after a new activity. */
+    private fun loadStreak(userId: String) {
         viewModelScope.launch {
             repository.getUserStreak(userId).collect { streak ->
-                _uiState.update { it.copy(streakDays = streak) }
+                _uiState.update {
+                    it.copy(
+                        streakDays = streak,
+                        userMissions = withStreakProgress(it.userMissions, it.missions, streak)
+                    )
+                }
             }
         }
     }
@@ -101,7 +110,7 @@ class MissionViewModel(
         onStarted: () -> Unit = {}
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(startingMissionId = missionId, actionMessage = null) }
+            _uiState.update { it.copy(startingMissionId = missionId, errorMessage = null, actionMessage = null) }
             val result = repository.startMission(userId, missionId)
             if (result.isSuccess) {
                 val newUM = result.getOrThrow()
@@ -116,7 +125,7 @@ class MissionViewModel(
                 }
                 onStarted()
             } else {
-                val err = result.exceptionOrNull()?.message ?: "Failed to start mission"
+                val err = result.exceptionOrNull().userMessage("Failed to start mission")
                 _uiState.update {
                     it.copy(
                         startingMissionId = null,

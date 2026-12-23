@@ -30,7 +30,8 @@ data class SessionOutcome(
     val result: TrackingResult,
     val steps: Int,
     val replayed: Boolean,
-    val stepsAvailable: Boolean
+    val stepsAvailable: Boolean,
+    val cycling: Boolean = false
 )
 
 class TrackingViewModel(app: Application) : AndroidViewModel(app) {
@@ -62,6 +63,8 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private var sessionReplay = false
+    private var sessionCycling = false
+    val isReplaying: Boolean get() = sessionReplay
     private val activityRepository = WalkingActivityRepository()
 
     var locationGranted by mutableStateOf(false)
@@ -69,6 +72,8 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
     var accuracyM by mutableStateOf<Float?>(null)
     var distanceSoFarM by mutableStateOf(0)
     var pointsUsed by mutableStateOf(0)
+    var elapsedSec by mutableStateOf(0L)
+    var remainingM by mutableStateOf<Int?>(null)
     var liveSteps by mutableStateOf<Int?>(null)
     var stepSensorMissing by mutableStateOf(false)
 
@@ -100,7 +105,13 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         previewJob = null
     }
 
-    fun start() {
+    /** Preselects the recorded route that matches the mission type (debug replay). */
+    fun selectReplayFor(cycling: Boolean) {
+        val type = if (cycling) "cycling" else "walking"
+        if (!isTracking) selectedRoute = REPLAY_ROUTES.first { it.type == type }
+    }
+
+    fun start(cycling: Boolean = false) {
         val dest = selectedPlace ?: return
         if (!canStart) return
         job?.cancel(); stepsJob?.cancel(); stopPreview()
@@ -108,8 +119,9 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         receipt = null
         submissionError = null
         sessionReplay = useReplay
+        sessionCycling = cycling
         isTracking = true
-        distanceSoFarM = 0; pointsUsed = 0; liveSteps = null; stepSensorMissing = false
+        distanceSoFarM = 0; pointsUsed = 0; elapsedSec = 0; remainingM = null; liveSteps = null; stepSensorMissing = false
 
         val s = TrackingSession(destLat = dest.lat, destLng = dest.lng)
         session = s
@@ -122,16 +134,19 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             stepsPerKm = 0
             source = LiveLocationSource(getApplication<Application>())
-            status = "Tracking live GPS... walk to ${dest.name}"
-            startStepCounting()
+            status = "Tracking live GPS... ${if (cycling) "ride" else "walk"} to ${dest.name}"
+            if (!cycling) startStepCounting()
         }
 
         job = viewModelScope.launch {
             val arrived = source.samples().firstOrNull { sample ->
-                val done = s.onSample(sample)
+                val done = s.onSample(sample, if (sessionReplay) null else liveSteps)
                 accuracyM = sample.accuracyM
                 distanceSoFarM = s.distanceM.toInt()
                 pointsUsed = s.acceptedPoints
+                elapsedSec = s.elapsedSec
+                remainingM = s.remainingM?.toInt()
+                if (sessionReplay && !sessionCycling) liveSteps = simulatedSteps(s.distanceM)
                 done
             } != null
             finish(arrived)
@@ -155,7 +170,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         val finished = outcome ?: return
         // Replays can be submitted in debug builds only (evening tests and the demo video).
         val replayBlocked = finished.replayed && !BuildConfig.DEBUG
-        val stepsOk = finished.stepsAvailable || finished.replayed
+        val stepsOk = finished.stepsAvailable || finished.replayed || finished.cycling
         if (isSubmitting || receipt != null || !finished.arrived || replayBlocked ||
             !stepsOk || finished.result.durationSec <= 0 || missionId.isBlank()
         ) return
@@ -163,11 +178,13 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
             isSubmitting = true
             submissionError = null
             try {
-                receipt = activityRepository.submit(missionId, finished.result, finished.steps)
+                receipt = activityRepository.submit(
+                    missionId, if (finished.cycling) "cycling" else "walking", finished.result, finished.steps
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                submissionError = "Could not submit the walk. Check your connection and sign-in, then try again."
+                submissionError = "Could not submit the trip. Check your connection and sign-in, then try again."
             } finally {
                 isSubmitting = false
             }
@@ -189,6 +206,8 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun simulatedSteps(distanceM: Double) = (distanceM / 1000.0 * stepsPerKm).toInt()
+
     private fun finish(arrived: Boolean) {
         isTracking = false
         stepsJob?.cancel()
@@ -196,8 +215,10 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         if (r == null) {
             status = "No usable location points yet"
         } else {
-            val steps = if (sessionReplay) (r.distanceM / 1000.0 * stepsPerKm).toInt() else (liveSteps ?: 0)
-            outcome = SessionOutcome(arrived, r, steps, sessionReplay, liveSteps != null && !stepSensorMissing)
+            val steps = if (sessionReplay) simulatedSteps(r.distanceM) else (liveSteps ?: 0)
+            outcome = SessionOutcome(
+                arrived, r, steps, sessionReplay, liveSteps != null && !stepSensorMissing, sessionCycling
+            )
             val name = selectedPlace?.name ?: "destination"
             status = if (arrived) "Arrived at $name" else "Stopped before reaching $name"
         }

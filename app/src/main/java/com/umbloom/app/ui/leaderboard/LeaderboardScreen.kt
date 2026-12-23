@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,9 +40,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,8 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.umbloom.app.data.leaderboard.FakeLeaderboardRepository
+import com.umbloom.app.data.leaderboard.GroupEntry
 import com.umbloom.app.data.leaderboard.LeaderboardEntry
 import com.umbloom.app.domain.Levels
+import com.umbloom.app.ui.auth.CollegeOptions
+import com.umbloom.app.ui.auth.FacultyOptions
 import com.umbloom.app.ui.components.drawLandscape
 import com.umbloom.app.ui.theme.UMbloomTheme
 
@@ -84,33 +91,143 @@ private fun tierEmoji(level: Int): String = when (level) {
 private fun levelTitle(level: Int): String =
     Levels.all.firstOrNull { it.number == level }?.title ?: "Seedling"
 
+enum class BoardMode(val label: String, val kind: String) {
+    INDIVIDUAL("Individual", ""),
+    FACULTY("Faculty", "faculty"),
+    COLLEGE("College", "college")
+}
+
 @Composable
 fun LeaderboardScreen(
     viewModel: LeaderboardViewModel = viewModel(factory = LeaderboardViewModel.factory())
 ) {
     val state by viewModel.state.collectAsState()
-    LeaderboardContent(state = state, onRetry = viewModel::load)
+    val groups by viewModel.groups.collectAsState()
+    var mode by rememberSaveable { mutableStateOf(BoardMode.INDIVIDUAL) }
+    LaunchedEffect(mode) {
+        if (mode == BoardMode.INDIVIDUAL) viewModel.load() else viewModel.loadGroups()
+    }
+    if (mode == BoardMode.INDIVIDUAL) {
+        LeaderboardContent(state = state, onRetry = viewModel::load, onMode = { mode = it })
+    } else {
+        GroupContent(mode, groups, onRetry = viewModel::loadGroups, onMode = { mode = it })
+    }
 }
 
 @Composable
-fun LeaderboardContent(state: LeaderboardUiState, onRetry: () -> Unit) {
+fun LeaderboardContent(state: LeaderboardUiState, onRetry: () -> Unit, onMode: (BoardMode) -> Unit = {}) {
     Box(Modifier.fillMaxSize()) {
         SkyBackground()
         when (state) {
             LeaderboardUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            is LeaderboardUiState.Error -> Surface(
-                modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.White.copy(alpha = 0.92f)
+            is LeaderboardUiState.Error ->
+                ErrorCard(state.message, onRetry, Modifier.align(Alignment.Center))
+            is LeaderboardUiState.Success -> Board(state.entries, onMode)
+        }
+    }
+}
+
+@Composable
+private fun ErrorCard(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.padding(24.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White.copy(alpha = 0.92f)
+    ) {
+        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("😕", fontSize = 36.sp)
+            Text(message, color = Ink, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onRetry) { Text("Try again") }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- faculty and college
+
+@Composable
+fun GroupContent(
+    mode: BoardMode,
+    state: GroupsUiState,
+    onRetry: () -> Unit,
+    onMode: (BoardMode) -> Unit
+) {
+    Box(Modifier.fillMaxSize()) {
+        SkyBackground()
+        Column(Modifier.fillMaxSize()) {
+            Header(mode, onMode)
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = Color(0xFFF6F5EF)
             ) {
-                Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("😕", fontSize = 36.sp)
-                    Text(state.message, color = Ink, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = onRetry) { Text("Try again") }
+                Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    when (state) {
+                        GroupsUiState.Loading -> CircularProgressIndicator()
+                        is GroupsUiState.Error -> ErrorCard(state.message, onRetry)
+                        is GroupsUiState.Success -> GroupList(state.groups.filter { it.kind == mode.kind })
+                    }
                 }
             }
-            is LeaderboardUiState.Success -> Board(state.entries)
+        }
+    }
+}
+
+@Composable
+private fun GroupList(groups: List<GroupEntry>) {
+    if (groups.isEmpty()) {
+        Text("No players yet 🌱", color = Ink)
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(groups) { GroupRow(it) }
+    }
+}
+
+private fun groupName(group: GroupEntry): String =
+    if (group.kind == BoardMode.FACULTY.kind) FacultyOptions.find { it.code == group.code }?.name ?: group.code
+    else CollegeOptions.find { it.code == group.code }?.name ?: group.code
+
+@Composable
+private fun GroupRow(group: GroupEntry) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (group.isMine) Color(0xFFFAF3E2) else Color.White,
+        shadowElevation = 1.dp,
+        border = if (group.isMine) BorderStroke(1.5.dp, Gold) else null
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                Modifier.size(34.dp).background(if (group.isMine) Gold else Color(0xFFE9F0EA), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("${group.rank}", fontWeight = FontWeight.Bold, color = Ink, fontSize = 14.sp)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(groupName(group), fontWeight = FontWeight.Bold, color = Ink, fontSize = 14.sp)
+                Text(
+                    (if (group.members == 1) "1 student" else "${group.members} students") +
+                        if (group.isMine) " · yours" else "",
+                    fontSize = 12.sp,
+                    color = Ink.copy(alpha = 0.7f)
+                )
+            }
+            Text(
+                group.totalXp?.let { "$it XP" } ?: "XP shows from\n3 students",
+                fontSize = if (group.totalXp != null) 14.sp else 11.sp,
+                fontWeight = if (group.totalXp != null) FontWeight.Bold else FontWeight.Normal,
+                textAlign = TextAlign.End,
+                color = Ink
+            )
         }
     }
 }
@@ -125,7 +242,7 @@ private fun SkyBackground() {
 // ---------------------------------------------------------------- board
 
 @Composable
-private fun Board(entries: List<LeaderboardEntry>) {
+private fun Board(entries: List<LeaderboardEntry>, onMode: (BoardMode) -> Unit) {
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
     val grow by animateFloatAsState(
@@ -154,7 +271,7 @@ private fun Board(entries: List<LeaderboardEntry>) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Header()
+            Header(BoardMode.INDIVIDUAL, onMode)
             Podium(top, grow)
             Surface(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -182,24 +299,23 @@ private fun Board(entries: List<LeaderboardEntry>) {
 }
 
 @Composable
-private fun Header() {
+private fun Header(mode: BoardMode, onMode: (BoardMode) -> Unit) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
         Text("Leaderboard", style = MaterialTheme.typography.headlineLarge, color = Ink)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ModeChip("Individual", selected = true)
-            // Faculty and college rankings unlock once the core loop works.
-            ModeChip("🔒 Faculty", selected = false)
-            ModeChip("🔒 College", selected = false)
+            BoardMode.entries.forEach { ModeChip(it.label, selected = it == mode) { onMode(it) } }
         }
     }
 }
 
 @Composable
-private fun ModeChip(label: String, selected: Boolean) {
+private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .background(if (selected) Gold else Color.White.copy(alpha = 0.55f), RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) Gold else Color.White.copy(alpha = 0.55f))
+            .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
         Text(

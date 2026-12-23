@@ -1,7 +1,8 @@
 -- ============================================================
 -- UMbloom M4: submit_activity.sql
--- Verifies a walk -> duplicate / daily cap -> inserts the activity ->
+-- Verifies a walk or a bicycle ride -> duplicate / daily cap -> inserts the activity ->
 -- updates the streak -> calls award_xp -> returns one merged JSON object.
+-- Rejected attempts are saved too, with the reason (reject_activity).
 --
 -- Security: the signed-in user comes from auth.uid(), never from the app,
 -- so nobody can submit activities for another user. Only signed-in users
@@ -13,7 +14,7 @@ drop function if exists public.submit_activity(uuid, uuid, text, numeric, numeri
 
 create or replace function public.submit_activity(
   p_mission_id uuid,
-  p_type text,              -- only 'walking' here; shuttle rides use checkin_bus
+  p_type text,              -- 'walking' or 'cycling'; shuttle rides use checkin_bus
   p_distance_m numeric,
   p_duration_s numeric,
   p_speed_kmh numeric,
@@ -28,51 +29,65 @@ declare
   v_rule verification_rules;
   v_dup int;
   v_today int;
+  v_factor numeric;
   v_co2 numeric;
   v_xp int;
   v_activity_id uuid;
   v_current_streak int;
   v_today_myt date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
   v_xp_result jsonb;
+  v_streak jsonb;
 begin
   if v_user_id is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
 
-  if p_type is distinct from 'walking' then
+  -- Not saved: the activities table only holds walking, cycling and shuttle_bus
+  if p_type is null or p_type not in ('walking', 'cycling') then
     return jsonb_build_object('accepted', false, 'reason', 'unsupported_type');
   end if;
 
   if p_distance_m is null or p_duration_s is null or p_speed_kmh is null or p_steps is null
      or p_distance_m < 0 or p_duration_s <= 0 or p_speed_kmh < 0 or p_steps < 0 then
-    return jsonb_build_object('accepted', false, 'reason', 'invalid_input');
+    return reject_activity(v_user_id, p_mission_id, p_type, p_distance_m, p_duration_s,
+                           p_speed_kmh, p_steps, 'invalid_input');
   end if;
 
-  -- 1. Load the active verification rule
-  select * into v_rule from verification_rules where is_active = true limit 1;
+  -- 1. Load the active verification rule for this activity type
+  select * into v_rule from verification_rules
+  where is_active = true and activity_type = p_type limit 1;
   if not found then
-    raise exception 'no active verification rule';
+    raise exception 'no active verification rule for %', p_type;
   end if;
 
   -- 2. Verification checks. The speed is also recomputed from distance and time,
   --    so a wrong p_speed_kmh from the app cannot hide a car trip.
   if p_steps < v_rule.min_steps then
-    return jsonb_build_object('accepted', false, 'reason', 'zero_steps');
+    return reject_activity(v_user_id, p_mission_id, p_type, p_distance_m, p_duration_s,
+                           p_speed_kmh, p_steps, 'zero_steps');
   end if;
   if greatest(p_speed_kmh, p_distance_m / p_duration_s * 3.6) > v_rule.max_speed_kmh then
-    return jsonb_build_object('accepted', false, 'reason', 'car_speed');
+    return reject_activity(v_user_id, p_mission_id, p_type, p_distance_m, p_duration_s,
+                           p_speed_kmh, p_steps, 'car_speed');
+  end if;
+  if p_distance_m / p_duration_s * 3.6 < v_rule.min_speed_kmh then
+    return reject_activity(v_user_id, p_mission_id, p_type, p_distance_m, p_duration_s,
+                           p_speed_kmh, p_steps, 'too_slow');
   end if;
   if p_distance_m < v_rule.min_distance_m or p_duration_s < v_rule.min_duration_s then
-    return jsonb_build_object('accepted', false, 'reason', 'too_short');
+    return reject_activity(v_user_id, p_mission_id, p_type, p_distance_m, p_duration_s,
+                           p_speed_kmh, p_steps, 'too_short');
   end if;
 
-  -- 3. Duplicate protection (same user + same type within 30 minutes)
+  -- 3. Duplicate protection (same user + same type accepted within 30 minutes)
   select count(*) into v_dup from activities
   where user_id = v_user_id
     and type = p_type
+    and accepted = true
     and created_at > now() - interval '30 minutes';
   if v_dup > 0 then
-    return jsonb_build_object('accepted', false, 'reason', 'duplicate');
+    return reject_activity(v_user_id, p_mission_id, p_type, p_distance_m, p_duration_s,
+                           p_speed_kmh, p_steps, 'duplicate');
   end if;
 
   -- 4. Daily cap (max 3 accepted activities per Malaysia day)
@@ -81,11 +96,16 @@ begin
     and accepted = true
     and (created_at at time zone 'Asia/Kuala_Lumpur')::date = v_today_myt;
   if v_today >= 3 then
-    return jsonb_build_object('accepted', false, 'reason', 'daily_cap');
+    return reject_activity(v_user_id, p_mission_id, p_type, p_distance_m, p_duration_s,
+                           p_speed_kmh, p_steps, 'daily_cap');
   end if;
 
   -- 5. CO2 saved and XP
-  v_co2 := (p_distance_m / 1000.0) * 0.17;
+  select value into v_factor from emission_factors where code = 'average_car';
+  if not found then
+    raise exception 'no emission factor for average_car';
+  end if;
+  v_co2 := (p_distance_m / 1000.0) * v_factor;
   v_xp  := 30;
 
   -- 6. Insert the activity row first (award_xp reads distance and CO2 from it)
@@ -117,7 +137,9 @@ begin
   returning streak_days into v_current_streak;
 
   -- 8. award_xp (only this function and checkin_bus call it)
-  v_xp_result := award_xp(v_user_id, v_activity_id, v_xp);
+  --    The streak mission adds its own XP on day 7, 14, 21...
+  v_streak := record_streak_mission(v_user_id, v_current_streak);
+  v_xp_result := award_xp(v_user_id, v_activity_id, v_xp + (v_streak->>'xp')::int);
 
   -- 9. One merged JSON object (jsonb, because json has no || operator)
   return jsonb_build_object(
@@ -127,7 +149,9 @@ begin
     'co2_saved_kg', v_co2,
     'xp_awarded', v_xp,
     'streak_days', v_current_streak,
-    'streak_updated', true
+    'streak_updated', true,
+    'streak_bonus_xp', (v_streak->>'xp')::int,
+    'missions_completed', v_streak->'missions'
   ) || v_xp_result;
 end;
 $$;

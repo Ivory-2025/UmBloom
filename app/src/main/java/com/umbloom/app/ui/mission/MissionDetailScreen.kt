@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +55,7 @@ import com.umbloom.app.data.model.MissionCategory
 import com.umbloom.app.data.model.MissionCycle
 import com.umbloom.app.data.model.MissionStatus
 import com.umbloom.app.data.model.UserMission
+import com.umbloom.app.domain.missionDeadline
 import com.umbloom.app.ui.components.ErrorView
 import com.umbloom.app.ui.components.LoadingView
 import com.umbloom.app.ui.theme.AmberXP
@@ -75,13 +77,17 @@ import com.umbloom.app.ui.theme.SageMistBorder
 import com.umbloom.app.ui.theme.UMbloomTheme
 import com.umbloom.app.ui.theme.WarmCreamBg
 
+/** Whole numbers as they are, anything else with one decimal: 3000, 0.8. */
+internal fun amountText(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else "%.1f".format(value)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MissionDetailScreen(
     missionId: String,
     viewModel: MissionViewModel,
     onBackClick: () -> Unit,
-    onMissionStarted: () -> Unit = {}
+    onMissionStarted: (MissionCategory) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -249,7 +255,7 @@ fun MissionDetailScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Target: ${mission.targetAmount.toInt()} ${mission.unit}",
+                                        text = "Target: ${amountText(mission.targetAmount)} ${mission.unit}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = CharcoalText
@@ -267,9 +273,28 @@ fun MissionDetailScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Validity: Reset ${mission.cycle.displayName.lowercase()}",
+                                        text = if (mission.category == MissionCategory.STREAK) "Validity: Starts again after every 7 days"
+                                        else "Validity: Reset ${mission.cycle.displayName.lowercase()}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MutedSlate
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Schedule,
+                                        contentDescription = null,
+                                        tint = BotanicalGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Deadline: ${missionDeadline(mission)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CharcoalText
                                     )
                                 }
                             }
@@ -311,7 +336,7 @@ fun MissionDetailScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = "Completed: ${progress.toInt()} / ${mission.targetAmount.toInt()} ${mission.unit}",
+                                            text = "Completed: ${amountText(progress)} / ${amountText(mission.targetAmount)} ${mission.unit}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MutedSlate
                                         )
@@ -379,24 +404,32 @@ fun MissionDetailScreen(
 
                         // Start / Action Button
                         val isStarting = state.startingMissionId == mission.id
-                        val supportsWalking = mission.category == MissionCategory.WALKING
-                        if (!supportsWalking && status != MissionStatus.COMPLETED) {
+                        val isShuttle = mission.category == MissionCategory.SHUTTLE_BUS
+                        val isCycling = mission.category == MissionCategory.CYCLING
+                        val canTrack = isShuttle || isCycling || mission.category == MissionCategory.WALKING
+                        if (mission.category == MissionCategory.STREAK) {
+                            Text(
+                                "This mission counts by itself. Every day with an accepted walk, ride or " +
+                                    "shuttle check-in adds one day, and a missed day starts again from zero.",
+                                color = MutedSlate
+                            )
+                        } else if (!canTrack && status != MissionStatus.COMPLETED) {
                             Text("Tracking for this mission type is not available here.")
                         }
                         state.errorMessage?.let { Text(it, color = CoralRed) }
 
-                        Button(
+                        if (mission.category != MissionCategory.STREAK) Button(
                             onClick = {
                                 if (status == MissionStatus.ONGOING) {
-                                    onMissionStarted()
+                                    onMissionStarted(mission.category)
                                 } else if (status == MissionStatus.AVAILABLE) {
                                     viewModel.startMission(
                                         missionId = mission.id,
-                                        onStarted = onMissionStarted
+                                        onStarted = { onMissionStarted(mission.category) }
                                     )
                                 }
                             },
-                            enabled = supportsWalking && (status == MissionStatus.AVAILABLE || status == MissionStatus.ONGOING) && !isStarting,
+                            enabled = canTrack && (status == MissionStatus.AVAILABLE || status == MissionStatus.ONGOING) && !isStarting,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
@@ -429,7 +462,11 @@ fun MissionDetailScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 val btnText = when (status) {
                                     MissionStatus.AVAILABLE -> "Start Mission"
-                                    MissionStatus.ONGOING -> "Resume Walking Mission"
+                                    MissionStatus.ONGOING -> when {
+                                        isShuttle -> "Scan shuttle QR"
+                                        isCycling -> "Record a ride"
+                                        else -> "Resume Walking Mission"
+                                    }
                                     MissionStatus.COMPLETED -> "Completed"
                                     MissionStatus.REJECTED -> "Mission Rejected"
                                 }

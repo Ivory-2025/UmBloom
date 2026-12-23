@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.umbloom.app.data.remote.userMessage
 import com.umbloom.app.data.stats.StatsRepository
 import com.umbloom.app.data.stats.StatsRepositoryProvider
 import com.umbloom.app.data.stats.UserStats
@@ -24,17 +25,16 @@ class HomeViewModel(private val repository: StatsRepository) : ViewModel() {
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    init { load() }
-
     fun load() {
-        _state.value = HomeUiState.Loading
+        // Keep the old numbers on screen while refreshing.
+        if (_state.value !is HomeUiState.Success) _state.value = HomeUiState.Loading
         viewModelScope.launch {
             _state.value = try {
                 HomeUiState.Success(repository.getStats())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                HomeUiState.Error(e.message ?: "Could not load your stats")
+                HomeUiState.Error(e.userMessage("Could not load your stats"))
             }
         }
     }

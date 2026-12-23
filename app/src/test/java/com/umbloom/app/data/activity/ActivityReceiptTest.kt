@@ -26,6 +26,14 @@ class ActivityReceiptTest {
     }
 
     @Test
+    fun decodesShuttleCheckInThatCompletesAMission() {
+        val body = """{"accepted": true, "reason": null, "stop_code": "BUS_FSKTM", "xp_awarded": 25,
+            "missions_completed": ["Green Commuter"]}"""
+        val r = json.decodeFromString<ActivityReceipt>(body)
+        assertEquals(listOf("Green Commuter"), r.missionsCompleted)
+    }
+
+    @Test
     fun decodesRejection() {
         val r = json.decodeFromString<ActivityReceipt>("""{"accepted": false, "reason": "car_speed"}""")
         assertFalse(r.accepted)
@@ -36,7 +44,7 @@ class ActivityReceiptTest {
     @Test
     fun everyServerReasonHasItsOwnText() {
         val reasons = listOf(
-            "zero_steps", "car_speed", "too_short", "duplicate", "daily_cap", "unknown_stop",
+            "zero_steps", "car_speed", "too_slow", "too_short", "duplicate", "daily_cap", "unknown_stop",
             "not_near_stop", "location_required", "unsupported_type", "invalid_input"
         )
         reasons.forEach { assertFalse(it, rejectionText(it).startsWith("Reason:")) }
