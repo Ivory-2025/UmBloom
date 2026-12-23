@@ -20,6 +20,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.umbloom.app.data.model.MissionCategory
+import com.umbloom.app.domain.ongoingWalkingMission
 import com.umbloom.app.ui.auth.LoginScreen
 import com.umbloom.app.ui.auth.OnboardingScreen
 import com.umbloom.app.ui.auth.SessionViewModel
@@ -199,6 +200,8 @@ fun AppNavigation(
             }
 
             composable(Screen.Tracking.route) {
+                val missionState by missionViewModel.uiState.collectAsState()
+
                 Column {
                     androidx.compose.material3.TextButton(
                         onClick = { navController.popBackStack() }
@@ -207,6 +210,9 @@ fun AppNavigation(
                     }
 
                     com.umbloom.app.ui.tracking.TrackingScreen(
+                        missionId = ongoingWalkingMission(missionState.missions, missionState.userMissions)?.id,
+                        doneLabel = "Back to map",
+                        onAccepted = { missionViewModel.loadMissions() },
                         onDone = { navController.popBackStack() }
                     )
                 }
@@ -262,10 +268,8 @@ fun AppNavigation(
                     com.umbloom.app.ui.tracking.TrackingScreen(
                         missionId = missionId,
                         cycling = category == MissionCategory.CYCLING,
-                        onDone = {
-                            missionViewModel.loadMissions()
-                            navController.popBackStack()
-                        }
+                        onAccepted = { missionViewModel.loadMissions() },
+                        onDone = { navController.popBackStack() }
                     )
                 }
             }

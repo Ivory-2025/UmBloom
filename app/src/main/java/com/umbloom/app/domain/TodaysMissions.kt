@@ -1,6 +1,7 @@
 package com.umbloom.app.domain
 
 import com.umbloom.app.data.model.Mission
+import com.umbloom.app.data.model.MissionCategory
 import com.umbloom.app.data.model.MissionCycle
 import com.umbloom.app.data.model.MissionStatus
 import com.umbloom.app.data.model.UserMission
@@ -11,6 +12,12 @@ fun todaysMissions(missions: List<Mission>, userMissions: Map<String, UserMissio
     missions
         .filter { it.isActive && it.cycle == MissionCycle.DAILY }
         .sortedBy { userMissions[it.id]?.status == MissionStatus.COMPLETED }
+
+/** The walking mission in progress, so a walk started from the map counts towards it too. */
+fun ongoingWalkingMission(missions: List<Mission>, userMissions: Map<String, UserMission>): Mission? =
+    missions.firstOrNull {
+        it.category == MissionCategory.WALKING && userMissions[it.id]?.status == MissionStatus.ONGOING
+    }
 
 /** For example "Not started", "1,440 / 3,000 steps" or "Done today". */
 fun missionProgressLabel(mission: Mission, userMission: UserMission?): String = when (userMission?.status) {

@@ -27,8 +27,13 @@ fun TrackingScreen(
     vm: TrackingViewModel = viewModel(),
     missionId: String? = null,
     cycling: Boolean = false,
+    doneLabel: String = "Back to mission",
+    onAccepted: () -> Unit = {},
     onDone: () -> Unit = {}
 ) {
+    // Refresh the mission progress as soon as the walk is accepted, whichever way the user leaves.
+    LaunchedEffect(vm.receipt) { if (vm.receipt?.accepted == true) onAccepted() }
+
     val finished = vm.outcome
     if (finished != null) {
         WalkingResultScreen(
@@ -37,6 +42,7 @@ fun TrackingScreen(
             isSubmitting = vm.isSubmitting,
             receipt = vm.receipt,
             error = vm.submissionError,
+            doneLabel = doneLabel,
             onSubmit = { if (missionId != null) vm.submit(missionId) },
             onRetryWalk = { vm.resetOutcome() },
             onDone = onDone
@@ -87,6 +93,12 @@ fun TrackingScreen(
             Text(
                 text = if (cycling) "Cycling mission" else "Walking mission",
                 style = MaterialTheme.typography.titleLarge
+            )
+        } else {
+            Text(
+                "No walking mission is in progress, so this walk will not count. " +
+                    "Start one under Missions first.",
+                color = MaterialTheme.colorScheme.error
             )
         }
         Text("Where are you going?", style = MaterialTheme.typography.titleMedium)

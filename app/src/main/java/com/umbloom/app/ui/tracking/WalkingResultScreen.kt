@@ -30,6 +30,7 @@ fun WalkingResultScreen(
     isSubmitting: Boolean,
     receipt: ActivityReceipt?,
     error: String?,
+    doneLabel: String,
     onSubmit: () -> Unit,
     onRetryWalk: () -> Unit,
     onDone: () -> Unit
@@ -62,7 +63,7 @@ fun WalkingResultScreen(
             }
             replayBlocked -> Text("Debug replay. Replays can only be submitted from a debug build.")
             !outcome.arrived -> Text("Reach the destination to submit this mission.")
-            missionId == null -> Text("This $trip was not linked to a mission.")
+            missionId == null -> Text("This $trip was not linked to a mission, so it does not count. Start one under Missions first.")
             !outcome.stepsAvailable && !outcome.replayed && !outcome.cycling ->
                 Text("Step data was unavailable. Allow physical activity access and try another walk.")
             outcome.result.durationSec <= 0 -> Text("The $trip needs a measurable duration.")
@@ -80,7 +81,7 @@ fun WalkingResultScreen(
             }
         }
         Button(onClick = onDone, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth()) {
-            Text(if (missionId == null) "Back to map" else "Back to mission")
+            Text(doneLabel)
         }
     }
 }

@@ -35,4 +35,15 @@ class TodaysMissionsTest {
         assertEquals("1,440 / 3,000 steps", missionProgressLabel(walk, row("walk", MissionStatus.ONGOING, 1440.0)))
         assertEquals("Done today", missionProgressLabel(walk, row("walk", MissionStatus.COMPLETED, 3000.0)))
     }
+
+    @Test
+    fun `a walk from the map counts only for an ongoing walking mission`() {
+        val walk = mission("walk")
+        val bus = mission("bus").copy(category = MissionCategory.SHUTTLE_BUS)
+        val missions = listOf(bus, walk)
+        val busRow = "bus" to row("bus", MissionStatus.ONGOING)
+        assertEquals(null, ongoingWalkingMission(missions, mapOf(busRow)))
+        assertEquals(null, ongoingWalkingMission(missions, mapOf("walk" to row("walk", MissionStatus.COMPLETED))))
+        assertEquals(walk, ongoingWalkingMission(missions, mapOf(busRow, "walk" to row("walk", MissionStatus.ONGOING))))
+    }
 }
