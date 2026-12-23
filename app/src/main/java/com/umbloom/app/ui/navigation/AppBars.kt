@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,13 +32,12 @@ import com.umbloom.app.ui.theme.HairlineBorder
 import com.umbloom.app.ui.theme.InactiveTab
 import com.umbloom.app.ui.theme.WarmCreamBg
 
-/** App name on the left; leaderboard, AI help and profile on the right. */
+/** App name on the left; leaderboard and AI help on the right. */
 @Composable
 fun AppTopBar(
     currentRoute: String?,
     onLeaderboard: () -> Unit,
-    onAiHelp: () -> Unit,
-    onProfile: () -> Unit
+    onAiHelp: () -> Unit
 ) {
     Surface(color = WarmCreamBg) {
         Column {
@@ -59,7 +57,6 @@ fun AppTopBar(
                 )
                 TopBarIcon(Icons.Default.EmojiEvents, "Leaderboard", currentRoute == Screen.Leaderboard.route, onLeaderboard)
                 TopBarIcon(Icons.Default.AutoAwesome, "AI Help", currentRoute == Screen.AIAssistant.route, onAiHelp)
-                TopBarIcon(Icons.Default.Person, "Profile", currentRoute == Screen.Profile.route, onProfile)
             }
             HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
         }

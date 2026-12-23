@@ -2,11 +2,8 @@ package com.umbloom.app.ui.home
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,45 +13,63 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.LocalFlorist
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.umbloom.app.data.commute.CommuteAdvice
+import com.umbloom.app.data.garden.GardenData
+import com.umbloom.app.data.garden.OwnedPlant
+import com.umbloom.app.data.model.MissionStatus
 import com.umbloom.app.data.stats.UserStats
-import com.umbloom.app.ui.components.Daylight
 import com.umbloom.app.ui.components.drawLandscape
-import com.umbloom.app.ui.components.drawNightAir
 import com.umbloom.app.ui.components.rememberDaylight
-import com.umbloom.app.domain.GardenPlant
+import com.umbloom.app.domain.Spot
 import com.umbloom.app.domain.GardenPlants
 import com.umbloom.app.domain.Level
 import com.umbloom.app.domain.Levels
+import com.umbloom.app.domain.todaysMissions
 import com.umbloom.app.ui.theme.UMbloomTheme
 import com.umbloom.app.ui.auth.SessionViewModel
-import com.umbloom.app.ui.mission.MissionUiState
+import com.umbloom.app.ui.garden.GardenUiState
+import com.umbloom.app.ui.garden.GardenViewModel
+import com.umbloom.app.ui.garden.GardenLawn
 import com.umbloom.app.ui.mission.MissionViewModel
 
 // Fixed game colours so the HUD looks the same in light and dark mode
@@ -70,25 +85,59 @@ fun HomeScreen(
     missionViewModel: MissionViewModel,
     onOpenMissions: () -> Unit = {},
     onOpenMission: (String) -> Unit = {},
-    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory())
+    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory()),
+    commuteViewModel: CommuteViewModel = viewModel(factory = CommuteViewModel.Factory),
+    gardenViewModel: GardenViewModel = viewModel(factory = GardenViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsState()
     val sessionState by sessionViewModel.uiState.collectAsState()
-
     val missionState by missionViewModel.uiState.collectAsState()
+    val commuteState by commuteViewModel.state.collectAsState()
+    val gardenState by gardenViewModel.state.collectAsState()
+    var popup by rememberSaveable { mutableStateOf<HomePopupKind?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.load()
+        gardenViewModel.load()
         missionViewModel.loadMissions()
+        commuteViewModel.refresh()
     }
 
-    HomeContent(state = state, onRetry = viewModel::load, onOpenMissions = onOpenMissions) {
-        TodaysMissionsCard(
-            state = missionState,
-            onOpenMission = onOpenMission,
-            onSeeAll = onOpenMissions,
-            onRetry = { missionViewModel.loadMissions() }
+    HomeContent(
+        state = state,
+        garden = gardenState,
+        missionsLeft = todaysMissions(missionState.missions, missionState.userMissions)
+            .count { missionState.userMissions[it.id]?.status != MissionStatus.COMPLETED },
+        advice = (commuteState as? CommuteUiState.Ready)?.advice,
+        onRetry = viewModel::load,
+        onBrowseMissions = onOpenMissions,
+        onOpenPopup = { popup = it },
+        onReloadGarden = gardenViewModel::load,
+        onMovePlant = gardenViewModel::move,
+        onWaterPlant = gardenViewModel::water
+    )
+
+    when (popup) {
+        HomePopupKind.PLANTS -> PlantsPopup(
+            state = gardenState,
+            onAdd = gardenViewModel::add,
+            onRetry = gardenViewModel::load,
+            onDismiss = { popup = null }
         )
+        HomePopupKind.MISSIONS -> TodaysMissionsPopup(
+            state = missionState,
+            onOpenMission = { popup = null; onOpenMission(it) },
+            onSeeAll = { popup = null; onOpenMissions() },
+            onRetry = { missionViewModel.loadMissions() },
+            onDismiss = { popup = null }
+        )
+        HomePopupKind.CLASS -> CommutePopup(
+            state = commuteState,
+            onClassTimeChosen = commuteViewModel::setClassTime,
+            onRetry = commuteViewModel::refresh,
+            onDismiss = { popup = null }
+        )
+        null -> Unit
     }
 
     if (!sessionState.hasSeenIntro) {
@@ -214,12 +263,21 @@ private fun WelcomeGardenDialog(
     }
 }
 
+/** The windows that the buttons on Home open. */
+enum class HomePopupKind { PLANTS, MISSIONS, CLASS }
+
 @Composable
 fun HomeContent(
     state: HomeUiState,
-    onRetry: () -> Unit,
-    onOpenMissions: () -> Unit = {},
-    cards: @Composable () -> Unit = {}
+    garden: GardenUiState = GardenUiState(),
+    missionsLeft: Int = 0,
+    advice: CommuteAdvice? = null,
+    onRetry: () -> Unit = {},
+    onBrowseMissions: () -> Unit = {},
+    onOpenPopup: (HomePopupKind) -> Unit = {},
+    onReloadGarden: () -> Unit = {},
+    onMovePlant: (String, Spot?) -> Unit = { _, _ -> },
+    onWaterPlant: (String) -> Unit = {}
 ) {
     when (state) {
         HomeUiState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -234,132 +292,129 @@ fun HomeContent(
             Spacer(Modifier.height(12.dp))
             Button(onClick = onRetry) { Text("Try again") }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = onOpenMissions) { Text("Browse missions") }
+            Button(onClick = onBrowseMissions) { Text("Browse missions") }
         }
-        is HomeUiState.Success -> GardenHome(state.stats, cards)
-    }
-}
-
-@Composable
-private fun GardenHome(stats: UserStats, cards: @Composable () -> Unit) {
-    val level = Levels.forXp(stats.totalXp)
-    val placed = stats.garden.mapNotNull { item ->
-        val sprite = GardenPlants.demo.find { it.code == item.code }
-        val x = item.col
-        val y = item.row
-        if (sprite != null && x != null && y != null) sprite.copy(col = x, row = y) else null
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().height(400.dp)) {
-            GardenScene(placed)
-            Hud(stats, level)
-        }
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            cards()
-        }
-    }
-}
-
-// ---------------------------------------------------------------- garden
-
-@Composable
-private fun GardenScene(plants: List<GardenPlant>) {
-    val daylight = rememberDaylight()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = maxWidth
-        val h = maxHeight
-        val groundTop = h * 0.40f
-        val gardenHeight = (h - groundTop) - 28.dp
-
-        Canvas(Modifier.fillMaxSize()) {
-            drawLandscape(ground = 0.40f, daylight = daylight)
-        }
-
-        // back rows first so front plants overlap them
-        plants.sortedBy { it.row }.forEach { plant ->
-            val rowScale = 0.65f + 0.35f * (plant.row / (GardenPlants.ROWS - 1f))
-            val size = 56.dp * rowScale * plant.scale
-            val cx = w * ((plant.col + 0.5f) / GardenPlants.COLS)
-            val cy = groundTop + gardenHeight * ((plant.row + 0.5f) / GardenPlants.ROWS)
-            PlantSprite(plant.emoji, size, Modifier.offset(cx - size / 2, cy - size / 2))
-        }
-
-        if (daylight == Daylight.NIGHT) {
-            Canvas(Modifier.fillMaxSize()) { drawNightAir(ground = 0.40f) }
+        is HomeUiState.Success -> Box(Modifier.fillMaxSize()) {
+            GardenLawn(garden, onMove = onMovePlant, onWater = onWaterPlant)
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LevelCard(state.stats, Levels.forXp(state.stats.totalXp))
+                HomeButtons(missionsLeft, advice, onOpenPopup)
+                if (garden.error != null) GardenError(garden.error, onReloadGarden)
+            }
+            if (garden.data != null && garden.data.owned.none { it.spot != null }) {
+                Text(
+                    "Your garden is empty. Tap Plants to add one.",
+                    Modifier.align(BiasAlignment(0f, 0.4f)).padding(24.dp),
+                    color = Color.White, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun PlantSprite(emoji: String, size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .width(size * 0.8f)
-                .height(size * 0.22f)
-                .background(Color.Black.copy(alpha = 0.14f), CircleShape)
-        )
-        Text(emoji, fontSize = (size.value * 0.75f).sp)
+private fun GardenError(message: String, onRetry: () -> Unit) {
+    Panel {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(message, Modifier.weight(1f), fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = onRetry) { Text("Reload") }
+        }
     }
 }
 
 // ---------------------------------------------------------------- HUD
 
 @Composable
-private fun Hud(stats: UserStats, level: Level) {
+private fun LevelCard(stats: UserStats, level: Level) {
     val next = Levels.nextAfter(level)
-    Column(
-        Modifier.fillMaxWidth().padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // level + XP
-        Panel(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(Modifier.size(48.dp).background(Gold, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("${level.number}", style = MaterialTheme.typography.headlineMedium, color = Ink)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(level.title, style = MaterialTheme.typography.titleLarge, color = Ink)
-                    Spacer(Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = { Levels.progressToNext(stats.totalXp) },
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
-                        color = Leaf,
-                        trackColor = Track
-                    )
-                    Text(
-                        if (next != null) "${stats.totalXp} XP · ${next.minXp - stats.totalXp} to ${next.title}"
-                        else "${stats.totalXp} XP · top level!",
-                        fontSize = 11.sp,
-                        color = Ink
-                    )
-                }
+    Panel(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.size(48.dp).background(Gold, CircleShape), contentAlignment = Alignment.Center) {
+                Text("${level.number}", style = MaterialTheme.typography.headlineMedium, color = Ink)
             }
-        }
-
-        // stat chips
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatChip("🌍", "${"%.1f".format(stats.co2AvoidedKg)} kg CO₂")
-            StatChip("✅", "${stats.verifiedActivities} verified")
+            Column(Modifier.weight(1f)) {
+                Text(level.title, style = MaterialTheme.typography.titleLarge, color = Ink)
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { Levels.progressToNext(stats.totalXp) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = Leaf,
+                    trackColor = Track
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (next != null) "${stats.totalXp} XP · ${next.minXp - stats.totalXp} to ${next.title}"
+                    else "${stats.totalXp} XP · top level!",
+                    fontSize = 11.sp, lineHeight = 15.sp,
+                    color = Ink
+                )
+                Text(
+                    "${"%.1f".format(stats.co2AvoidedKg)} kg CO₂ avoided · ${stats.verifiedActivities} verified",
+                    fontSize = 11.sp, lineHeight = 15.sp,
+                    fontWeight = FontWeight.SemiBold, color = Leaf
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun StatChip(icon: String, text: String) {
-    Panel {
-        Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+private fun HomeButtons(missionsLeft: Int, advice: CommuteAdvice?, onOpenPopup: (HomePopupKind) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HomeButton(Icons.Default.LocalFlorist, "Plants", { onOpenPopup(HomePopupKind.PLANTS) }, Modifier.weight(1f))
+        HomeButton(
+            Icons.Default.Checklist, "Missions", { onOpenPopup(HomePopupKind.MISSIONS) },
+            Modifier.weight(1f), count = missionsLeft
+        )
+        HomeButton(
+            icon = when (advice?.takeShuttle) {
+                true -> Icons.Default.DirectionsBus
+                false -> Icons.AutoMirrored.Filled.DirectionsWalk
+                null -> Icons.Default.Schedule
+            },
+            label = "To class",
+            onClick = { onOpenPopup(HomePopupKind.CLASS) },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/** Small button above the garden. [count] shows how many missions are left today. */
+@Composable
+private fun HomeButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    count: Int = 0
+) {
+    Box(modifier) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().height(40.dp),
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.94f),
+            shadowElevation = 4.dp
         ) {
-            Text(icon, fontSize = 14.sp)
-            Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+            ) {
+                Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = Leaf)
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
+            }
+        }
+        if (count > 0) {
+            Badge(
+                Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = (-4).dp),
+                containerColor = Gold, contentColor = Ink
+            ) {
+                Text("$count", Modifier.semantics { contentDescription = "$count left today" })
+            }
         }
     }
 }
@@ -377,20 +432,18 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit
 
 // ---------------------------------------------------------------- previews
 
-@Preview(showBackground = true, widthDp = 360, heightDp = 720)
+@Preview(showBackground = true, widthDp = 360, heightDp = 640)
 @Composable
-private fun HomePreviewLevel2() {
-    UMbloomTheme(dynamicColor = false) {
-        HomeContent(HomeUiState.Success(UserStats(130, 1.8, 4)), onRetry = {}) {
-            TodaysMissionsCard(MissionUiState(), onOpenMission = {}, onSeeAll = {}, onRetry = {})
-        }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 720)
-@Composable
-private fun HomePreviewLevel5() {
-    UMbloomTheme(dynamicColor = false) {
-        HomeContent(HomeUiState.Success(UserStats(1200, 14.2, 40)), onRetry = {})
+private fun HomePreview() {
+    val data = GardenData(
+        plants = emptyList(),
+        owned = GardenPlants.unlockedAt(3).mapIndexed { i, plant ->
+            OwnedPlant(plant.code, x = (plant.col + 0.5f) / 4, y = (plant.row + 0.5f) / 5, waterCount = i % 6)
+        },
+        badges = emptyList(),
+        earnedBadges = emptySet()
+    )
+    UMbloomTheme {
+        HomeContent(HomeUiState.Success(UserStats(430, 3.4, 12)), garden = GardenUiState(data), missionsLeft = 2)
     }
 }

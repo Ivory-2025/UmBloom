@@ -30,24 +30,14 @@ import com.umbloom.app.ui.theme.SageMistBorder
 
 /** The daily missions with today's progress (FR5.2). Tapping one opens its details. */
 @Composable
-fun TodaysMissionsCard(
+fun TodaysMissionsPopup(
     state: MissionUiState,
     onOpenMission: (String) -> Unit,
     onSeeAll: () -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    onDismiss: () -> Unit
 ) {
-    HomeCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Today's missions",
-                Modifier.weight(1f),
-                fontWeight = FontWeight.Bold,
-                color = CharcoalText
-            )
-            TextButton(onClick = onSeeAll) { Text("See all", color = BotanicalGreen) }
-        }
-
+    HomePopup("Today's missions", onDismiss) {
         val missions = todaysMissions(state.missions, state.userMissions)
         when {
             missions.isNotEmpty() -> missions.forEach { mission ->
@@ -59,6 +49,9 @@ fun TodaysMissionsCard(
             }
             state.isLoading -> Text("Loading missions…", fontSize = 13.sp, color = MutedSlate)
             else -> Text("No daily missions right now.", fontSize = 13.sp, color = MutedSlate)
+        }
+        TextButton(onClick = onSeeAll, modifier = Modifier.align(Alignment.End)) {
+            Text("See all missions", color = BotanicalGreen)
         }
     }
 }

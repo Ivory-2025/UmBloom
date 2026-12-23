@@ -1,6 +1,7 @@
 package com.umbloom.app.ui.navigation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -27,7 +28,6 @@ import com.umbloom.app.ui.mission.MissionDetailScreen
 import com.umbloom.app.ui.mission.MissionListScreen
 import com.umbloom.app.ui.mission.MissionViewModel
 import com.umbloom.app.ui.leaderboard.LeaderboardScreen
-import com.umbloom.app.ui.garden.GardenScreen
 import com.umbloom.app.ui.assistant.AssistantScreen
 import com.umbloom.app.ui.theme.WarmCreamBg
 import com.umbloom.app.ui.home.HomeScreen
@@ -68,8 +68,7 @@ fun AppNavigation(
                 AppTopBar(
                     currentRoute = currentRoute,
                     onLeaderboard = { openSecondary(Screen.Leaderboard.route) },
-                    onAiHelp = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } },
-                    onProfile = { openSecondary(Screen.Profile.route) }
+                    onAiHelp = { navController.navigate(Screen.AIAssistant.route) { launchSingleTop = true } }
                 )
             }
         },
@@ -124,7 +123,9 @@ fun AppNavigation(
         NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = Modifier.padding(innerPadding)
+            // Without consumeWindowInsets, a page with its own Scaffold (Missions) adds the status
+            // bar height a second time and shows an empty band under the top bar.
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         ) {
             composable(Screen.Login.route) {
                 LoginScreen(
@@ -218,10 +219,6 @@ fun AppNavigation(
                         navController.navigate(Screen.MissionDetail.createRoute(missionId))
                     }
                 )
-            }
-
-            composable(Screen.MyGarden.route) {
-                GardenScreen()
             }
 
             composable(Screen.Leaderboard.route) {
