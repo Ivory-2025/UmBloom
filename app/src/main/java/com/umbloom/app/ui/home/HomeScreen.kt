@@ -64,6 +64,7 @@ import com.umbloom.app.domain.Spot
 import com.umbloom.app.domain.GardenPlants
 import com.umbloom.app.domain.Level
 import com.umbloom.app.domain.Levels
+import com.umbloom.app.domain.nextStepGoal
 import com.umbloom.app.domain.todaysMissions
 import com.umbloom.app.ui.theme.UMbloomTheme
 import com.umbloom.app.ui.auth.SessionViewModel
@@ -71,6 +72,7 @@ import com.umbloom.app.ui.garden.GardenUiState
 import com.umbloom.app.ui.garden.GardenViewModel
 import com.umbloom.app.ui.garden.GardenLawn
 import com.umbloom.app.ui.mission.MissionViewModel
+import java.util.Locale
 
 // Fixed game colours so the HUD looks the same in light and dark mode
 private val Ink = Color(0xFF1B3D1F)
@@ -85,6 +87,8 @@ fun HomeScreen(
     missionViewModel: MissionViewModel,
     onOpenMissions: () -> Unit = {},
     onOpenMission: (String) -> Unit = {},
+    reloadKey: Int = 0, // changes when new steps were saved
+    stepsOff: Boolean = false, // the user has not allowed step counting yet
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory()),
     commuteViewModel: CommuteViewModel = viewModel(factory = CommuteViewModel.Factory),
     gardenViewModel: GardenViewModel = viewModel(factory = GardenViewModel.Factory)
@@ -96,7 +100,7 @@ fun HomeScreen(
     val gardenState by gardenViewModel.state.collectAsState()
     var popup by rememberSaveable { mutableStateOf<HomePopupKind?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reloadKey) {
         viewModel.load()
         gardenViewModel.load()
         missionViewModel.loadMissions()
@@ -109,6 +113,7 @@ fun HomeScreen(
         missionsLeft = todaysMissions(missionState.missions, missionState.userMissions)
             .count { missionState.userMissions[it.id]?.status != MissionStatus.COMPLETED },
         advice = (commuteState as? CommuteUiState.Ready)?.advice,
+        stepsOff = stepsOff,
         onRetry = viewModel::load,
         onBrowseMissions = onOpenMissions,
         onOpenPopup = { popup = it },
@@ -272,6 +277,7 @@ fun HomeContent(
     garden: GardenUiState = GardenUiState(),
     missionsLeft: Int = 0,
     advice: CommuteAdvice? = null,
+    stepsOff: Boolean = false,
     onRetry: () -> Unit = {},
     onBrowseMissions: () -> Unit = {},
     onOpenPopup: (HomePopupKind) -> Unit = {},
@@ -298,6 +304,7 @@ fun HomeContent(
             GardenLawn(garden, onMove = onMovePlant, onWater = onWaterPlant)
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LevelCard(state.stats, Levels.forXp(state.stats.totalXp))
+                state.stats.stepsToday?.let { StepsBar(it, stepsOff, onBrowseMissions) }
                 HomeButtons(missionsLeft, advice, onOpenPopup)
                 if (garden.error != null) GardenError(garden.error, onReloadGarden)
             }
@@ -356,6 +363,49 @@ private fun LevelCard(stats: UserStats, level: Level) {
                     "${"%.1f".format(stats.co2AvoidedKg)} kg CO₂ avoided · ${stats.verifiedActivities} verified",
                     fontSize = 11.sp, lineHeight = 15.sp,
                     fontWeight = FontWeight.SemiBold, color = Leaf
+                )
+            }
+        }
+    }
+}
+
+/** Today's steps and the next goal. Opens Missions, where step counting can be turned on. */
+@Composable
+private fun StepsBar(steps: Int, stepsOff: Boolean, onClick: () -> Unit) {
+    val goal = nextStepGoal(steps)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White.copy(alpha = 0.94f),
+        shadowElevation = 4.dp
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("👟", fontSize = 20.sp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        String.format(Locale.US, "%,d steps today", steps),
+                        Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink
+                    )
+                    Text(
+                        when {
+                            stepsOff -> "Turn on counting"
+                            goal != null -> String.format(Locale.US, "Goal %,d", goal)
+                            else -> "All goals reached"
+                        },
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Leaf
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { if (goal == null) 1f else steps.toFloat() / goal },
+                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                    color = Leaf,
+                    trackColor = Track
                 )
             }
         }

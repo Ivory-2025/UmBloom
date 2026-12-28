@@ -6,19 +6,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.umbloom.app.BuildConfig
 import com.umbloom.app.data.Place
 import com.umbloom.app.data.activity.ActivityReceipt
 import com.umbloom.app.data.activity.WalkingActivityRepository
+import com.umbloom.app.data.route.OsmWalkingRouteRepository
+import com.umbloom.app.data.route.RouteException
+import com.umbloom.app.domain.RoutePoint
+import com.umbloom.app.domain.RouteProgress
+import com.umbloom.app.domain.WalkingRoute
+import com.umbloom.app.domain.headingBetween
+import com.umbloom.app.domain.progressAt
 import kotlinx.coroutines.CancellationException
 import com.umbloom.app.data.PlaceRepository
 import com.umbloom.app.data.location.LiveLocationSource
-import com.umbloom.app.data.location.LocationSource
-import com.umbloom.app.data.location.ReplayLocationSource
+import com.umbloom.app.data.location.LocationSample
 import com.umbloom.app.data.location.StepCounterSource
-import com.umbloom.app.domain.REPLAY_ROUTES
 import com.umbloom.app.domain.TrackingResult
 import com.umbloom.app.domain.TrackingSession
+import com.umbloom.app.ui.map.shortName
+import com.umbloom.app.util.GeoUtils
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -29,7 +35,6 @@ data class SessionOutcome(
     val arrived: Boolean,
     val result: TrackingResult,
     val steps: Int,
-    val replayed: Boolean,
     val stepsAvailable: Boolean,
     val cycling: Boolean = false
 )
@@ -50,10 +55,25 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         all.filter { it.type != "bus_stop" && it.type != "campus" }
 
     var selectedPlace by mutableStateOf<Place?>(null)
-    var selectedRoute by mutableStateOf(REPLAY_ROUTES.first())
-    var useReplay by mutableStateOf(false)
+    private var preselected = false
+
+    /** Set when the user tapped Start walk on the map. */
+    var startWhenReady by mutableStateOf(false)
+        private set
+
+    /** Chooses the place the user came from on the map, but never undoes a later choice. */
+    fun selectOnce(code: String?, startNow: Boolean) {
+        if (preselected || code == null) return
+        preselected = true
+        if (selectedPlace != null) return
+        // Any place on the map can be a destination here, also the bus stops that the list leaves out.
+        selectedPlace = places.find { it.code == code }
+            ?: PlaceRepository.load(getApplication()).find { it.code == code }
+        startWhenReady = startNow && selectedPlace != null
+    }
+
     var isTracking by mutableStateOf(false)
-    var status by mutableStateOf("Pick a destination")
+    var status by mutableStateOf("Pick a destination, or start without one.")
     var outcome by mutableStateOf<SessionOutcome?>(null)
     var isSubmitting by mutableStateOf(false)
         private set
@@ -62,9 +82,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
     var submissionError by mutableStateOf<String?>(null)
         private set
 
-    private var sessionReplay = false
     private var sessionCycling = false
-    val isReplaying: Boolean get() = sessionReplay
     private val activityRepository = WalkingActivityRepository()
 
     var locationGranted by mutableStateOf(false)
@@ -77,23 +95,43 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
     var liveSteps by mutableStateOf<Int?>(null)
     var stepSensorMissing by mutableStateOf(false)
 
+    /** Directions during a walk. Null without a route: the walk is recorded all the same. */
+    var routeProgress by mutableStateOf<RouteProgress?>(null)
+        private set
+    var route by mutableStateOf<WalkingRoute?>(null)
+        private set
+    var routeFailed by mutableStateOf(false)
+        private set
+
+    /** Where the user is, and the direction they walk in, for the map during a walk. */
+    var position by mutableStateOf<RoutePoint?>(null)
+        private set
+    var heading by mutableStateOf<Float?>(null)
+        private set
+    private var headingFrom: RoutePoint? = null
+    private var routeJob: Job? = null
+    private var nextRouteMs = 0L
+
     val canStart: Boolean
-        get() = selectedPlace != null && !isTracking &&
-                (useReplay || (accuracyM?.let { it <= GPS_GATE_M } == true))
+        get() = !isTracking &&
+                (accuracyM?.let { it <= GPS_GATE_M } == true)
 
     private var job: Job? = null
     private var previewJob: Job? = null
     private var stepsJob: Job? = null
     private var session: TrackingSession? = null
-    private var stepsPerKm = 0
+    private var serviceRunning = false
 
     /** Reads GPS before Start so the button can wait for a good fix. */
     fun startPreview() {
-        if (previewJob?.isActive == true || isTracking || useReplay || !locationGranted) return
+        if (previewJob?.isActive == true || isTracking || !locationGranted) return
         previewJob = viewModelScope.launch {
             try {
                 LiveLocationSource(getApplication<Application>()).samples()
-                    .collect { accuracyM = it.accuracyM }
+                    .collect {
+                        accuracyM = it.accuracyM
+                        position = RoutePoint(it.lat, it.lng)
+                    }
             } catch (e: SecurityException) {
                 locationGranted = false
             }
@@ -105,51 +143,78 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         previewJob = null
     }
 
-    /** Preselects the recorded route that matches the mission type (debug replay). */
-    fun selectReplayFor(cycling: Boolean) {
-        val type = if (cycling) "cycling" else "walking"
-        if (!isTracking) selectedRoute = REPLAY_ROUTES.first { it.type == type }
-    }
-
     fun start(cycling: Boolean = false) {
-        val dest = selectedPlace ?: return
+        val dest = selectedPlace // null for a free walk, which ends when the user taps End walk
         if (!canStart) return
+        startWhenReady = false
         job?.cancel(); stepsJob?.cancel(); stopPreview()
         outcome = null
         receipt = null
         submissionError = null
-        sessionReplay = useReplay
         sessionCycling = cycling
         isTracking = true
         distanceSoFarM = 0; pointsUsed = 0; elapsedSec = 0; remainingM = null; liveSteps = null; stepSensorMissing = false
+        routeJob?.cancel(); route = null; routeProgress = null; routeFailed = false; nextRouteMs = 0
+        heading = null; headingFrom = null
 
-        val s = TrackingSession(destLat = dest.lat, destLng = dest.lng)
+        val s = TrackingSession(destLat = dest?.lat, destLng = dest?.lng)
         session = s
-
-        val source: LocationSource
-        if (useReplay) {
-            stepsPerKm = selectedRoute.stepsPerKm          // simulated steps for replay
-            source = ReplayLocationSource(getApplication<Application>(), selectedRoute.fileName, 20.0)
-            status = "Replaying route..."
-        } else {
-            stepsPerKm = 0
-            source = LiveLocationSource(getApplication<Application>())
-            status = "Tracking live GPS... ${if (cycling) "ride" else "walk"} to ${dest.name}"
-            if (!cycling) startStepCounting()
+        // Android only allows a location service once location permission is granted.
+        serviceRunning = locationGranted
+        if (serviceRunning) {
+            TrackingService.start(getApplication(), (if (cycling) "Ride" else "Walk") + dest?.let { " to ${it.name}" }.orEmpty())
         }
+
+        val source = LiveLocationSource(getApplication<Application>())
+        status = "Tracking live GPS..."
+        if (!cycling) startStepCounting()
 
         job = viewModelScope.launch {
             val arrived = source.samples().firstOrNull { sample ->
-                val done = s.onSample(sample, if (sessionReplay) null else liveSteps)
+                val done = s.onSample(sample, liveSteps)
+                if (dest != null && !cycling && sample.accuracyM <= GPS_GATE_M) updateRoute(sample, dest)
+                updatePosition(sample)
                 accuracyM = sample.accuracyM
                 distanceSoFarM = s.distanceM.toInt()
                 pointsUsed = s.acceptedPoints
                 elapsedSec = s.elapsedSec
                 remainingM = s.remainingM?.toInt()
-                if (sessionReplay && !sessionCycling) liveSteps = simulatedSteps(s.distanceM)
                 done
             } != null
             finish(arrived)
+        }
+    }
+
+    /** The heading comes from the last 8 metres, because GPS drifts a little when the user stands still. */
+    private fun updatePosition(sample: LocationSample) {
+        val here = RoutePoint(sample.lat, sample.lng)
+        position = here
+        val from = headingFrom
+        if (from == null) headingFrom = here
+        else if (GeoUtils.haversineM(from.lat, from.lng, here.lat, here.lng) >= 8) {
+            heading = headingBetween(from, here)
+            headingFrom = here
+        }
+    }
+
+    /** Loads the route once, and again when the user has left it, at most every 30 seconds. */
+    private fun updateRoute(sample: LocationSample, dest: Place) {
+        routeProgress = route?.progressAt(sample.lat, sample.lng)
+        val needed = route == null || routeProgress?.offRoute == true
+        if (!needed || routeJob?.isActive == true || sample.timeMs < nextRouteMs) return
+        nextRouteMs = sample.timeMs + 30_000
+        routeJob = viewModelScope.launch {
+            try {
+                val found = OsmWalkingRouteRepository.route(
+                    RoutePoint(sample.lat, sample.lng), RoutePoint(dest.lat, dest.lng), dest.shortName
+                )
+                route = found
+                routeFailed = false
+                routeProgress = found.progressAt(sample.lat, sample.lng)
+            } catch (e: RouteException) {
+                // No directions for now. The walk is still recorded.
+                routeFailed = true
+            }
         }
     }
 
@@ -158,21 +223,27 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         finish(false)
     }
 
+    /** The user has seen the result, or the trip ended, so the background service can stop. */
+    fun stopService() {
+        if (serviceRunning) TrackingService.stop(getApplication())
+        serviceRunning = false
+    }
+
+    override fun onCleared() = stopService()
+
     fun resetOutcome() {
         if (isSubmitting) return
         outcome = null
         receipt = null
         submissionError = null
-        status = "Pick a destination"
+        status = "Pick a destination, or start without one."
     }
 
-    fun submit(missionId: String) {
+    fun submit(missionId: String?) {
         val finished = outcome ?: return
-        // Replays can be submitted in debug builds only (evening tests and the demo video).
-        val replayBlocked = finished.replayed && !BuildConfig.DEBUG
-        val stepsOk = finished.stepsAvailable || finished.replayed || finished.cycling
-        if (isSubmitting || receipt != null || !finished.arrived || replayBlocked ||
-            !stepsOk || finished.result.durationSec <= 0 || missionId.isBlank()
+        val stepsOk = finished.stepsAvailable || finished.cycling
+        if (isSubmitting || receipt != null ||
+            !stepsOk || finished.result.durationSec <= 0
         ) return
         viewModelScope.launch {
             isSubmitting = true
@@ -206,22 +277,24 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun simulatedSteps(distanceM: Double) = (distanceM / 1000.0 * stepsPerKm).toInt()
-
     private fun finish(arrived: Boolean) {
         isTracking = false
         stepsJob?.cancel()
+        routeJob?.cancel()
         val r = session?.result()
         if (r == null) {
             status = "No usable location points yet"
         } else {
-            val steps = if (sessionReplay) simulatedSteps(r.distanceM) else (liveSteps ?: 0)
             outcome = SessionOutcome(
-                arrived, r, steps, sessionReplay, liveSteps != null && !stepSensorMissing, sessionCycling
+                arrived, r, liveSteps ?: 0, liveSteps != null && !stepSensorMissing, sessionCycling
             )
-            val name = selectedPlace?.name ?: "destination"
-            status = if (arrived) "Arrived at $name" else "Stopped before reaching $name"
+            status = if (arrived) "Arrived at ${selectedPlace?.name}" else "Trip ended"
         }
-        if (!useReplay) startPreview()
+        if (arrived && serviceRunning) {
+            TrackingService.showArrived(getApplication(), selectedPlace?.name ?: "your destination")
+        } else {
+            stopService()
+        }
+        startPreview()
     }
 }

@@ -31,6 +31,15 @@ class CampusOverlay(context: Context, private val onTap: (Place?) -> Unit) : Ove
     var me: GeoPoint? = null
     var night = false
 
+    /** The walking route to [selected]. Without it, a dotted straight line is drawn. */
+    var route: List<GeoPoint> = emptyList()
+
+    /** The part of the route that is behind the user, drawn in grey. */
+    var walked: List<GeoPoint> = emptyList()
+
+    /** The direction the user walks in, in degrees from north. */
+    var heading: Float? = null
+
     private val dp = context.resources.displayMetrics.density
     private val icons: Map<PlaceGroup, Drawable> = PlaceGroup.entries.associateWith {
         ContextCompat.getDrawable(context, it.icon)!!.mutate()
@@ -44,6 +53,11 @@ class CampusOverlay(context: Context, private val onTap: (Place?) -> Unit) : Ove
         strokeWidth = 3 * dp
         pathEffect = DashPathEffect(floatArrayOf(1 * dp, 7 * dp), 0f)
     }
+    private val routePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = 11.5f * context.resources.displayMetrics.scaledDensity
@@ -56,7 +70,9 @@ class CampusOverlay(context: Context, private val onTap: (Place?) -> Unit) : Ove
         val zoom = projection.zoomLevel
         val chosen = selected
 
-        me?.let { drawRouteLine(canvas, projection, it, chosen) }
+        if (walked.size > 1) drawRoute(canvas, projection, walked, 0xFF9AA5A0.toInt())
+        if (route.size > 1) drawRoute(canvas, projection, route, if (night) Brass.toArgb() else 0xFF1E78D6.toInt())
+        else me?.let { drawStraightLine(canvas, projection, it, chosen) }
 
         // The southernmost pins go last, so they sit in front of the ones behind them.
         val ordered = places.filter { it.code != chosen?.code }.sortedByDescending { it.lat }
@@ -143,7 +159,22 @@ class CampusOverlay(context: Context, private val onTap: (Place?) -> Unit) : Ove
         }
     }
 
-    private fun drawRouteLine(canvas: Canvas, projection: Projection, from: GeoPoint, to: Place?) {
+    private fun drawRoute(canvas: Canvas, projection: Projection, points: List<GeoPoint>, color: Int) {
+        path.reset()
+        points.forEachIndexed { i, at ->
+            projection.toPixels(at, point)
+            if (i == 0) path.moveTo(point.x.toFloat(), point.y.toFloat())
+            else path.lineTo(point.x.toFloat(), point.y.toFloat())
+        }
+        routePaint.strokeWidth = 9 * dp
+        routePaint.color = if (night) 0xFF10231C.toInt() else android.graphics.Color.WHITE
+        canvas.drawPath(path, routePaint)
+        routePaint.strokeWidth = 5.5f * dp
+        routePaint.color = color
+        canvas.drawPath(path, routePaint)
+    }
+
+    private fun drawStraightLine(canvas: Canvas, projection: Projection, from: GeoPoint, to: Place?) {
         if (to == null) return
         projection.toPixels(from, point)
         val startX = point.x.toFloat()
@@ -159,6 +190,18 @@ class CampusOverlay(context: Context, private val onTap: (Place?) -> Unit) : Ove
         val y = point.y.toFloat()
         fill.color = 0x331E78D6
         canvas.drawCircle(x, y, 22 * dp, fill)
+        heading?.let {
+            fill.color = 0xFF1E78D6.toInt()
+            canvas.save()
+            canvas.rotate(it, x, y)
+            path.reset()
+            path.moveTo(x, y - 20 * dp)
+            path.lineTo(x - 7.5f * dp, y - 8 * dp)
+            path.lineTo(x + 7.5f * dp, y - 8 * dp)
+            path.close()
+            canvas.drawPath(path, fill)
+            canvas.restore()
+        }
         fill.color = android.graphics.Color.WHITE
         canvas.drawCircle(x, y, 9.5f * dp, fill)
         fill.color = 0xFF1E78D6.toInt()

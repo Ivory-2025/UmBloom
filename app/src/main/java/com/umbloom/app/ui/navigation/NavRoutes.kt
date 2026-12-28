@@ -13,7 +13,15 @@ sealed class Screen(val route: String) {
     object Onboarding : Screen("onboarding")
     object Home : Screen("home")
     object CampusMap : Screen("campus_map")
-    object Tracking : Screen("tracking")
+    object Tracking : Screen("tracking?to={to}&start={start}") {
+        /**
+         * [placeCode] is the destination to start with, or null to let the user pick one.
+         * With [startNow] the walk starts by itself as soon as GPS is ready.
+         */
+        fun createRoute(placeCode: String?, startNow: Boolean = false) =
+            if (placeCode == null) "tracking"
+            else "tracking?to=${android.net.Uri.encode(placeCode)}&start=$startNow"
+    }
     object ShuttleCheckIn : Screen("shuttle_checkin")
     object Profile : Screen("profile")
     object MissionTracking : Screen("mission_tracking/{missionId}") {

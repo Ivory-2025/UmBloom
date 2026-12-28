@@ -65,6 +65,22 @@ class MissionCyclesTest {
     }
 
     @Test
+    fun dailyStepsStartFromZeroEachDay() {
+        val steps = mission(MissionCycle.DAILY).copy(category = MissionCategory.WALKING, unit = "steps")
+        fun progress(m: Mission, started: String) = currentUserMissions(
+            listOf(m), listOf(row("a", MissionStatus.ONGOING, started).copy(progress = 1200.0)), now
+        )["m"]!!.progress
+        assertEquals(0.0, progress(steps, "2026-12-21T15:00:00+00:00"), 0.0)
+        assertEquals(1200.0, progress(steps, "2026-12-21T17:00:00+00:00"), 0.0)
+        assertEquals(1200.0, progress(steps.copy(unit = "km"), "2026-12-21T15:00:00+00:00"), 0.0)
+
+        // The special challenge counts from Monday 21 December
+        val special = steps.copy(category = MissionCategory.SPECIAL, cycle = MissionCycle.WEEKLY, unit = "trips")
+        assertEquals(0.0, progress(special, "2026-12-20T15:00:00+00:00"), 0.0)
+        assertEquals(1200.0, progress(special, "2026-12-20T17:00:00+00:00"), 0.0)
+    }
+
+    @Test
     fun streakMissionFollowsTheCurrentStreak() {
         val streak = mission(MissionCycle.WEEKLY).copy(category = MissionCategory.STREAK, targetAmount = 7.0)
         fun at(days: Int) = withStreakProgress(emptyMap(), listOf(streak), days)["m"]

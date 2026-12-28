@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.umbloom.app.data.assistant.AssistantRepository
+import com.umbloom.app.data.assistant.ChatTurn
 import com.umbloom.app.ui.theme.BotanicalGreen
 import com.umbloom.app.ui.theme.CharcoalText
 import com.umbloom.app.ui.theme.MutedSlate
@@ -28,6 +29,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 internal data class ChatMessage(val text: String, val fromUser: Boolean, val mapUrl: String? = null)
+
+private const val HISTORY_MESSAGES = 6
+
+/** The last messages, sent along so that the assistant understands a follow-up question. */
+internal fun List<ChatMessage>.toHistory(): List<ChatTurn> =
+    takeLast(HISTORY_MESSAGES).map { ChatTurn(if (it.fromUser) "user" else "model", it.text) }
+
+private val exampleQuestions = listOf(
+    "Is the Central Library open now?",
+    "How do I walk from KK8 to FSKTM?",
+    "How do I earn more XP?",
+    "Where can I recycle on campus?"
+)
 
 @Composable
 fun AssistantScreen(onBack: () -> Unit) {
@@ -39,20 +53,23 @@ fun AssistantScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun send() {
-        val question = input.trim()
+    fun send(text: String = input) {
+        val question = text.trim()
+        val history = messages.toList().toHistory()
         input = ""
         error = null
         busy = true
         messages.add(ChatMessage(question, true))
         scope.launch {
             try {
-                val reply = repository.ask(question)
+                val reply = repository.ask(question, history)
                 messages.add(ChatMessage(reply.answer, false, reply.mapUrl))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 error = "AI Help is unavailable. Check your connection and try again."
+                // The question goes back into the box, not twice into the chat
+                messages.removeAt(messages.lastIndex)
                 input = question
             } finally { busy = false }
         }
@@ -65,6 +82,7 @@ fun AssistantScreen(onBack: () -> Unit) {
         error = error,
         onInputChange = { input = it },
         onSend = { send() },
+        onExample = { send(it) },
         onOpenLink = { url ->
             runCatching { uriHandler.openUri(url) }
                 .onFailure { error = "No app on this phone can open the map." }
@@ -82,6 +100,7 @@ internal fun AssistantChat(
     error: String?,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onExample: (String) -> Unit,
     onOpenLink: (String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -112,8 +131,11 @@ internal fun AssistantChat(
         ) {
             item {
                 ChatBubble(fromUser = false) {
-                    Text("Hi! Ask me about campus sustainability or transport, or the walking route between two places.")
+                    Text("Hi! Ask me about UM transport, libraries, recycling, walking routes, or how UMbloom works.")
                 }
+            }
+            if (messages.isEmpty()) items(exampleQuestions) { example ->
+                OutlinedButton(onClick = { onExample(example) }, enabled = !busy) { Text(example) }
             }
             items(messages) { message ->
                 ChatBubble(message.fromUser) {

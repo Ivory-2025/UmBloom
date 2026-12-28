@@ -1,7 +1,6 @@
 package com.umbloom.app.ui.tracking
 
 import android.Manifest
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,12 +19,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.umbloom.app.domain.REPLAY_ROUTES
 
 @Composable
 fun TrackingScreen(
     vm: TrackingViewModel = viewModel(),
     missionId: String? = null,
+    destinationCode: String? = null,
+    startNow: Boolean = false,
     cycling: Boolean = false,
     doneLabel: String = "Back to mission",
     onAccepted: () -> Unit = {},
@@ -34,23 +34,70 @@ fun TrackingScreen(
     // Refresh the mission progress as soon as the walk is accepted, whichever way the user leaves.
     LaunchedEffect(vm.receipt) { if (vm.receipt?.accepted == true) onAccepted() }
 
+    if (vm.isTracking) {
+        WalkMapScreen(
+            state = WalkUiState(
+                cycling = cycling,
+                destination = vm.selectedPlace,
+                position = vm.position,
+                heading = vm.heading,
+                route = vm.route,
+                progress = vm.routeProgress,
+                routeFailed = vm.routeFailed,
+                steps = vm.liveSteps,
+                stepsHint = when {
+                    vm.stepSensorMissing -> "This phone has no step sensor"
+                    !vm.stepsEnabled -> "Allow Physical activity to count steps"
+                    else -> null
+                },
+                distanceM = vm.distanceSoFarM,
+                elapsedSec = vm.elapsedSec,
+                remainingM = vm.remainingM
+            ),
+            onStop = { vm.stop() }
+        )
+        return
+    }
+    // Not during a walk, where leaving the page would end it.
+    Column {
+        TextButton(onClick = onDone) { Text("← $doneLabel") }
+        TrackingSetup(vm, missionId, destinationCode, startNow, cycling, doneLabel, onDone)
+    }
+}
+
+/** Before the walk: choose a place and start. After it: the result. */
+@Composable
+private fun TrackingSetup(
+    vm: TrackingViewModel,
+    missionId: String?,
+    destinationCode: String?,
+    startNow: Boolean,
+    cycling: Boolean,
+    doneLabel: String,
+    onDone: () -> Unit
+) {
     val finished = vm.outcome
     if (finished != null) {
+        // Runs only when the user is looking at the result, not while the app is in the background.
+        LaunchedEffect(finished) { vm.stopService() }
         WalkingResultScreen(
             outcome = finished,
-            missionId = missionId,
             isSubmitting = vm.isSubmitting,
             receipt = vm.receipt,
             error = vm.submissionError,
             doneLabel = doneLabel,
-            onSubmit = { if (missionId != null) vm.submit(missionId) },
+            onSubmit = { vm.submit(missionId) },
             onRetryWalk = { vm.resetOutcome() },
             onDone = onDone
         )
         return
     }
     val context = LocalContext.current
-    val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    // Coming from a place on the map, that place is already chosen.
+    LaunchedEffect(destinationCode) { vm.selectOnce(destinationCode, startNow) }
+    LaunchedEffect(vm.startWhenReady, vm.canStart) {
+        if (vm.startWhenReady && vm.canStart) vm.start(cycling)
+    }
     var query by remember { mutableStateOf("") }
     val filtered = vm.places.filter {
         it.name.contains(query, ignoreCase = true) || it.code.contains(query, ignoreCase = true)
@@ -73,19 +120,20 @@ fun TrackingScreen(
             Manifest.permission.ACCESS_COARSE_LOCATION
         )
         if (Build.VERSION.SDK_INT >= 29 && !cycling) perms += Manifest.permission.ACTIVITY_RECOGNITION
+        if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
         launcher.launch(perms.toTypedArray())
     }
 
     LaunchedEffect(Unit) {
         vm.locationGranted = has(Manifest.permission.ACCESS_FINE_LOCATION)
         vm.stepsEnabled = Build.VERSION.SDK_INT < 29 || has(Manifest.permission.ACTIVITY_RECOGNITION)
-        if (!vm.locationGranted || (!vm.stepsEnabled && !cycling)) askPermissions()
+        val canNotify = Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS)
+        if (!vm.locationGranted || (!vm.stepsEnabled && !cycling) || !canNotify) askPermissions()
     }
-    LaunchedEffect(cycling) { vm.selectReplayFor(cycling) }
 
     // keep reading GPS before Start so the button knows when the fix is good
-    LaunchedEffect(vm.locationGranted, vm.useReplay) {
-        if (vm.locationGranted && !vm.useReplay) vm.startPreview() else vm.stopPreview()
+    LaunchedEffect(vm.locationGranted) {
+        if (vm.locationGranted) vm.startPreview() else vm.stopPreview()
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -96,12 +144,11 @@ fun TrackingScreen(
             )
         } else {
             Text(
-                "No walking mission is in progress, so this walk will not count. " +
-                    "Start one under Missions first.",
-                color = MaterialTheme.colorScheme.error
+                "Every walk adds to your missions, even a short one.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Text("Where are you going?", style = MaterialTheme.typography.titleMedium)
+        Text("Where are you going? (optional)", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             label = { Text("Search") }, modifier = Modifier.fillMaxWidth()
@@ -114,73 +161,41 @@ fun TrackingScreen(
                     text = p.name,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { vm.selectedPlace = p }
+                        .clickable { vm.selectedPlace = if (selected) null else p }
                         .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                         .padding(12.dp)
                 )
             }
         }
 
-        if (isDebug) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = vm.useReplay,
-                    onCheckedChange = { vm.useReplay = it },
-                    enabled = !vm.isTracking
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(if (vm.useReplay) "Replay route (debug)" else "Live GPS")
-            }
-            if (vm.useReplay) {
-                REPLAY_ROUTES.forEach { r ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { vm.selectedRoute = r },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = vm.selectedRoute == r, onClick = { vm.selectedRoute = r })
-                        Text(r.label)
-                    }
-                }
-            }
+        if (!vm.locationGranted) {
+            Text("Location permission is needed to track your trip. If the pop-up does not appear, allow it in Settings > Apps > UMbloom > Permissions.")
+            Button(onClick = { askPermissions() }) { Text("Allow location") }
+        } else {
+            Text(
+                vm.accuracyM?.let { "GPS accuracy: ${it.toInt()} m (need ${GPS_GATE_M.toInt()} m or better)" }
+                    ?: "Locating..."
+            )
         }
 
-        if (!vm.useReplay) {
-            if (!vm.locationGranted) {
-                Text("Location permission is needed to track your trip. If the pop-up does not appear, allow it in Settings > Apps > UMbloom > Permissions.")
-                Button(onClick = { askPermissions() }) { Text("Allow location") }
-            } else {
-                Text(
-                    vm.accuracyM?.let { "GPS accuracy: ${it.toInt()} m (need ${GPS_GATE_M.toInt()} m or better)" }
-                        ?: "Locating..."
-                )
-            }
-        }
-
-        val ready = vm.useReplay || (vm.accuracyM?.let { it <= GPS_GATE_M } == true)
+        val ready = vm.accuracyM?.let { it <= GPS_GATE_M } == true
         Button(
             onClick = { vm.start(cycling) },
             enabled = vm.canStart,
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (ready) "Start" else "Locating...") }
+        ) {
+            Text(
+                when {
+                    !ready -> "Locating..."
+                    vm.selectedPlace == null -> "Start without a destination"
+                    else -> "Start"
+                }
+            )
+        }
 
-        Text(vm.status)
-    }
-
-    if (vm.isTracking) {
-        TrackingPopup(
-            destination = vm.selectedPlace?.name.orEmpty(),
-            cycling = cycling,
-            steps = vm.liveSteps,
-            stepsHint = when {
-                vm.isReplaying -> "Replay with simulated steps"
-                vm.stepSensorMissing -> "This phone has no step sensor"
-                !vm.stepsEnabled -> "Allow Physical activity to count steps"
-                else -> null
-            },
-            distanceM = vm.distanceSoFarM,
-            elapsedSec = vm.elapsedSec,
-            remainingM = vm.remainingM,
-            onStop = { vm.stop() }
+        Text(
+            if (vm.startWhenReady) "Your walk to ${vm.selectedPlace?.name} starts by itself when GPS is ready."
+            else vm.status
         )
     }
 }

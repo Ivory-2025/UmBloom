@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,7 +49,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -65,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,14 +89,22 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.umbloom.app.data.Place
 import com.umbloom.app.data.PlaceRepository
 import com.umbloom.app.data.location.LiveLocationSource
+import com.umbloom.app.data.route.OsmWalkingRouteRepository
+import com.umbloom.app.data.route.RouteException
+import com.umbloom.app.domain.RoutePoint
+import com.umbloom.app.domain.WalkingRoute
+import com.umbloom.app.domain.progressAt
 import com.umbloom.app.ui.theme.BotanicalGreen
 import com.umbloom.app.ui.theme.BotanicalGreenDark
 import com.umbloom.app.ui.theme.Brass
 import com.umbloom.app.ui.theme.CharcoalText
+import com.umbloom.app.ui.theme.CoralRed
 import com.umbloom.app.ui.theme.HairlineBorder
 import com.umbloom.app.ui.theme.MutedSlate
 import com.umbloom.app.ui.theme.SageMistBorder
 import com.umbloom.app.util.GeoUtils
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
@@ -111,7 +121,7 @@ private val LocationPermissions =
     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
 @Composable
-fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
+fun MapScreen(onStartTracking: (placeCode: String?, startNow: Boolean) -> Unit, onShuttleCheckIn: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val focusManager = LocalFocusManager.current
@@ -129,6 +139,21 @@ fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
     val selected = places.find { it.code == selectedCode }
 
     var myLocation by remember { mutableStateOf<GeoPoint?>(null) }
+
+    val scope = rememberCoroutineScope()
+    var route by remember { mutableStateOf<WalkingRoute?>(null) }
+    var routeError by remember { mutableStateOf<String?>(null) }
+    var routeJob by remember { mutableStateOf<Job?>(null) }
+    var showSteps by rememberSaveable { mutableStateOf(false) }
+    fun clearRoute() {
+        routeJob?.cancel()
+        routeJob = null
+        route = null
+        routeError = null
+        showSteps = false
+    }
+    LaunchedEffect(selectedCode) { clearRoute() }
+    val routeLine = remember(route) { route?.points.orEmpty().map { GeoPoint(it.lat, it.lng) } }
     var granted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -159,19 +184,9 @@ fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
 
     val overlay = remember { CampusOverlay(context) { place -> selectedCode = place?.code } }
     val mapView = remember {
-        Configuration.getInstance().load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
-        Configuration.getInstance().userAgentValue = context.packageName
-        MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            // Street names are too small to read on a sharp screen without some scaling.
-            isTilesScaledToDpi = true
-            tilesScaleFactor = 0.65f
-            minZoomLevel = 4.0
+        campusMapView(context, overlay).apply {
             controller.setZoom(START_ZOOM)
             controller.setCenter(CampusCentre)
-            overlays.add(overlay)
         }
     }
 
@@ -223,11 +238,48 @@ fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
         }
     }
 
-    BackHandler(enabled = query.isNotEmpty() || selected != null) {
-        if (query.isNotEmpty()) query = "" else selectedCode = null
+    fun showRoute(place: Place) {
+        val me = myLocation
+        if (me == null) {
+            routeError = if (granted) "Waiting for your location. Try again in a moment."
+                else "Allow location to see the route from where you are."
+            return
+        }
+        routeError = null
+        routeJob?.cancel()
+        routeJob = scope.launch {
+            try {
+                val found = OsmWalkingRouteRepository.route(
+                    RoutePoint(me.latitude, me.longitude), RoutePoint(place.lat, place.lng), place.shortName
+                )
+                route = found
+                val density = context.resources.displayMetrics.density
+                val lats = found.points.map { it.lat }
+                val lngs = found.points.map { it.lng }
+                val (north, south) = edgesAroundRoute(
+                    lats.max(), lats.min(), lngs.max() - lngs.min(),
+                    mapView.width / density, mapView.height / density
+                )
+                val box = BoundingBox(north, lngs.max(), south, lngs.min())
+                mapView.zoomToBoundingBox(box, true, (24 * density).toInt(), PLACE_ZOOM, 900L)
+            } catch (e: RouteException) {
+                routeError = e.message
+            }
+            routeJob = null
+        }
     }
 
-    Box(Modifier.fillMaxSize().clipToBounds()) {
+    BackHandler(enabled = query.isNotEmpty() || selected != null) {
+        when {
+            query.isNotEmpty() -> query = ""
+            route != null -> clearRoute()
+            else -> selectedCode = null
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+        // The panel never covers the search bar and the filters.
+        val panelMax = maxHeight - TOP_CONTROLS_DP.dp
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { mapView },
@@ -235,6 +287,7 @@ fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
                 overlay.places = places.filter { filter == null || it.group == filter }
                 overlay.selected = selected
                 overlay.me = myLocation
+                overlay.route = routeLine
                 overlay.night = night
                 map.invalidate()
             }
@@ -281,7 +334,8 @@ fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 MapCredit()
-                MapControls(
+                // The open list of steps needs this space.
+                if (!showSteps) MapControls(
                     night = night,
                     canCentre = myLocation != null,
                     onNight = { night = !night },
@@ -295,12 +349,37 @@ fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
                 places = places,
                 selected = selected,
                 myLocation = myLocation,
+                route = route,
+                routeLoading = routeJob != null,
+                routeError = routeError,
+                showSteps = showSteps,
                 onOpen = ::open,
                 onClose = { selectedCode = null },
-                onStartTracking = onStartTracking,
-                onScanShuttle = onScanShuttle
+                onShowRoute = ::showRoute,
+                onCloseRoute = ::clearRoute,
+                onShowSteps = { showSteps = !showSteps },
+                onStartTracking = { onStartTracking(selectedCode, false) },
+                onStartWalk = { onStartTracking(selectedCode, true) },
+                onShuttleCheckIn = onShuttleCheckIn,
+                modifier = Modifier.heightIn(max = panelMax)
             )
         }
+    }
+}
+
+/** The OpenStreetMap map without its own buttons. Also used during a walk. */
+internal fun campusMapView(context: Context, overlay: CampusOverlay): MapView {
+    Configuration.getInstance().load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
+    Configuration.getInstance().userAgentValue = context.packageName
+    return MapView(context).apply {
+        setTileSource(TileSourceFactory.MAPNIK)
+        setMultiTouchControls(true)
+        zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+        // Street names are too small to read on a sharp screen without some scaling.
+        isTilesScaledToDpi = true
+        tilesScaleFactor = 0.65f
+        minZoomLevel = 4.0
+        overlays.add(overlay)
     }
 }
 
@@ -465,7 +544,7 @@ private fun LocationOffCard(needsSettings: Boolean, onAllow: () -> Unit, onOpenS
 
 /** OpenStreetMap asks every app that uses its map to show this credit. */
 @Composable
-private fun MapCredit() {
+internal fun MapCredit() {
     val uriHandler = LocalUriHandler.current
     Surface(
         onClick = { uriHandler.openUri("https://www.openstreetmap.org/copyright") },
@@ -534,13 +613,22 @@ private fun BottomPanel(
     places: List<Place>,
     selected: Place?,
     myLocation: GeoPoint?,
+    route: WalkingRoute?,
+    routeLoading: Boolean,
+    routeError: String?,
+    showSteps: Boolean,
     onOpen: (Place) -> Unit,
     onClose: () -> Unit,
+    onShowRoute: (Place) -> Unit,
+    onCloseRoute: () -> Unit,
+    onShowSteps: () -> Unit,
     onStartTracking: () -> Unit,
-    onScanShuttle: () -> Unit
+    onStartWalk: () -> Unit,
+    onShuttleCheckIn: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = Color.White,
         shadowElevation = 16.dp
@@ -548,16 +636,39 @@ private fun BottomPanel(
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 16.dp)) {
             AnimatedContent(
                 targetState = selected,
+                // Only this part shrinks, so the buttons under it always stay on the screen.
+                modifier = Modifier.weight(1f, fill = false),
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "place"
             ) { place ->
                 if (place == null) CampusSummary(places, myLocation, onOpen)
-                else PlaceDetails(place, myLocation, onClose)
+                else if (route == null || place.code != selected?.code) PlaceDetails(place, myLocation, onClose)
+                else RouteDetails(
+                    route = route,
+                    place = place,
+                    progress = myLocation?.let { route.progressAt(it.latitude, it.longitude) },
+                    updating = routeLoading,
+                    error = routeError,
+                    showSteps = showSteps,
+                    onShowSteps = onShowSteps,
+                    onUpdate = { onShowRoute(place) },
+                    onClose = onCloseRoute
+                )
             }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (selected != null && route == null) {
+                Spacer(Modifier.height(12.dp))
+                RouteButton(routeLoading) { onShowRoute(selected) }
+                routeError?.let {
+                    Text(it, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = CoralRed)
+                }
+            }
+            if (selected == null || selected.group == PlaceGroup.BUS) LiveBusLink()
+            Spacer(Modifier.height(12.dp))
+            if (selected != null && route != null) {
+                PanelButton("Start walk", Icons.AutoMirrored.Filled.DirectionsWalk, true, onStartWalk, Modifier.fillMaxWidth())
+            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PanelButton("Track a walk", Icons.AutoMirrored.Filled.DirectionsWalk, true, onStartTracking, Modifier.weight(1f))
-                PanelButton("Scan shuttle QR", Icons.Default.QrCodeScanner, false, onScanShuttle, Modifier.weight(1f))
+                PanelButton("Bus check-in", Icons.Default.DirectionsBus, false, onShuttleCheckIn, Modifier.weight(1f))
             }
         }
     }

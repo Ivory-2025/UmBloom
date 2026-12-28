@@ -19,6 +19,7 @@ import com.umbloom.app.ui.garden.GardenUiState
 import com.umbloom.app.ui.theme.BotanicalGreen
 import com.umbloom.app.ui.theme.CharcoalText
 import com.umbloom.app.ui.theme.MutedSlate
+import java.util.Locale
 
 /** Every plant: the ones to add, the ones in the garden, and the level that unlocks the rest. */
 @Composable
@@ -44,7 +45,8 @@ fun PlantsPopup(state: GardenUiState, onAdd: (String) -> Unit, onRetry: () -> Un
         )
         val owned = data.owned.associateBy { it.code }
         val order = compareBy<PlantInfo>(
-            { it.code !in owned }, { owned[it.code]?.spot != null }, { it.requiredLevel }
+            { it.code !in owned }, { owned[it.code]?.spot != null },
+            { it.requiredSteps ?: 0 }, { it.requiredLevel }
         )
         data.plants.sortedWith(order).forEach { plant ->
             val mine = owned[plant.code]
@@ -63,7 +65,11 @@ fun PlantsPopup(state: GardenUiState, onAdd: (String) -> Unit, onRetry: () -> Un
                     color = if (mine != null) CharcoalText else MutedSlate
                 )
                 when {
-                    mine == null -> Text("Level ${plant.requiredLevel}", fontSize = 12.sp, color = MutedSlate)
+                    mine == null -> Text(
+                        plant.requiredSteps?.let { String.format(Locale.US, "%,d steps in a day", it) }
+                            ?: "Level ${plant.requiredLevel}",
+                        fontSize = 12.sp, color = MutedSlate
+                    )
                     mine.spot != null -> Text("In the garden", fontSize = 12.sp, color = MutedSlate)
                     else -> TextButton(onClick = { onAdd(plant.code) }) { Text("Add", color = BotanicalGreen) }
                 }

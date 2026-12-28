@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.umbloom.app.data.profile.ProfileLook
 import com.umbloom.app.data.profile.ProfileRecord
 import com.umbloom.app.data.profile.ProfileRepository
 import com.umbloom.app.data.remote.SupabaseClientProvider
@@ -39,6 +40,9 @@ data class SessionUiState(
     val userName: String = "",
     val faculty: String = "",
     val residentialCollege: String = "",
+    /** Codes of the built-in picture and header. Empty means the default ones. */
+    val avatar: String = "",
+    val headerStyle: String = "",
     val hasSeenIntro: Boolean = false,
     val level: Int = 1,
     val isLoading: Boolean = false,
@@ -162,6 +166,21 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 errorMessage = loadError,
                 infoMessage = null
             )
+        }
+        if (profile != null) loadLook(userId)
+    }
+
+    /** The picture and header are only decoration, so a failure keeps the default ones. */
+    private fun loadLook(userId: String) {
+        viewModelScope.launch {
+            try {
+                val look = profileRepository.loadLook()
+                if (_uiState.value.userId == userId) applyLook(look)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not load the profile picture", e)
+            }
         }
     }
 
@@ -438,6 +457,25 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 onFailure(profileSaveError(e))
             }
         }
+    }
+
+    /** Saves the chosen built-in picture and header. */
+    fun saveLook(avatar: String, header: String, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                applyLook(profileRepository.saveLook(ProfileLook(avatar, header)))
+                onSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Profile picture could not be saved", e)
+                onFailure("Your picture could not be saved. Check your internet and try again.")
+            }
+        }
+    }
+
+    private fun applyLook(look: ProfileLook) {
+        _uiState.update { it.copy(avatar = look.avatar, headerStyle = look.header) }
     }
 
     private fun applyProfile(profile: ProfileRecord) {

@@ -37,7 +37,7 @@ so an app built from an older branch will get "function not found" until it is r
 
 1. Sign up with a gmail address → refused. Sign up with a UM address → verify → onboarding → Home.
 2. Missions → Walking Warrior → Start → replay "Walk KK8 to UM Central" → Submit → accepted, XP, CO₂, plants.
-3. Submit again within 30 minutes → "A similar activity was recently recorded."
+3. Walk again straight away → accepted. The same trip sent twice → "This trip was already recorded."
 4. Replay the car route → rejected.
 5. Garden shows the new plants; place one, reopen the app, it stays. Leaderboard shows you.
 6. Map → Scan shuttle QR at a stop (QR text = stop code, e.g. `BUS_FSKTM`) → accepted. Far from the stop → refused.

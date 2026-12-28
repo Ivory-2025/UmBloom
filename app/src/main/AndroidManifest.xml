@@ -6,8 +6,16 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Lets the app see whether UM Touch is installed, to open it for live buses. -->
+    <queries>
+        <package android:name="my.edu.um.app" />
+    </queries>
 
     <application
 
@@ -42,6 +50,11 @@
                     android:host="auth-callback" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".ui.tracking.TrackingService"
+            android:foregroundServiceType="location"
+            android:exported="false" />
+
     </application>
 
 </manifest>

@@ -413,12 +413,18 @@ fun MissionDetailScreen(
                                     "shuttle check-in adds one day, and a missed day starts again from zero.",
                                 color = MutedSlate
                             )
+                        } else if (mission.category == MissionCategory.SPECIAL) {
+                            Text(
+                                "This mission counts by itself. Every walk, ride or shuttle check-in that " +
+                                    "earns XP adds one trip.",
+                                color = MutedSlate
+                            )
                         } else if (!canTrack && status != MissionStatus.COMPLETED) {
                             Text("Tracking for this mission type is not available here.")
                         }
                         state.errorMessage?.let { Text(it, color = CoralRed) }
 
-                        if (mission.category != MissionCategory.STREAK) Button(
+                        if (mission.category != MissionCategory.STREAK && mission.category != MissionCategory.SPECIAL) Button(
                             onClick = {
                                 if (status == MissionStatus.ONGOING) {
                                     onMissionStarted(mission.category)
@@ -463,7 +469,7 @@ fun MissionDetailScreen(
                                 val btnText = when (status) {
                                     MissionStatus.AVAILABLE -> "Start Mission"
                                     MissionStatus.ONGOING -> when {
-                                        isShuttle -> "Scan shuttle QR"
+                                        isShuttle -> "Check in at a bus stop"
                                         isCycling -> "Record a ride"
                                         else -> "Resume Walking Mission"
                                     }

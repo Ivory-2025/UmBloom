@@ -19,14 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.umbloom.app.BuildConfig
 import com.umbloom.app.data.activity.ActivityReceipt
 import com.umbloom.app.data.activity.rejectionText
 
 @Composable
 fun WalkingResultScreen(
     outcome: SessionOutcome,
-    missionId: String?,
     isSubmitting: Boolean,
     receipt: ActivityReceipt?,
     error: String?,
@@ -35,15 +33,13 @@ fun WalkingResultScreen(
     onRetryWalk: () -> Unit,
     onDone: () -> Unit
 ) {
-    // A replayed route can be submitted in debug builds only (tests and the demo video).
-    val replayBlocked = outcome.replayed && !BuildConfig.DEBUG
     val trip = if (outcome.cycling) "ride" else "walk"
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
-            if (outcome.arrived) "Destination reached" else "${trip.replaceFirstChar { it.uppercase() }} ended before arrival",
+            if (outcome.arrived) "Destination reached" else "${trip.replaceFirstChar { it.uppercase() }} finished",
             style = MaterialTheme.typography.headlineSmall
         )
         Card(Modifier.fillMaxWidth()) {
@@ -51,8 +47,7 @@ fun WalkingResultScreen(
                 Text("${trip.replaceFirstChar { it.uppercase() }} summary", style = MaterialTheme.typography.titleMedium)
                 Text("Distance: ${outcome.result.distanceM.toInt()} m")
                 Text("Duration: ${outcome.result.durationSec} s")
-                if (!outcome.cycling) Text(if (outcome.stepsAvailable || outcome.replayed) "Steps: ${outcome.steps}" else "Steps unavailable")
-                if (outcome.replayed) Text(if (outcome.cycling) "Debug replay" else "Debug replay (simulated steps)", color = MaterialTheme.colorScheme.secondary)
+                if (!outcome.cycling) Text(if (outcome.stepsAvailable) "Steps: ${outcome.steps}" else "Steps unavailable")
             }
         }
         when {
@@ -61,10 +56,7 @@ fun WalkingResultScreen(
                 Text("Activity was not accepted", style = MaterialTheme.typography.titleMedium)
                 Text(rejectionText(receipt.reason))
             }
-            replayBlocked -> Text("Debug replay. Replays can only be submitted from a debug build.")
-            !outcome.arrived -> Text("Reach the destination to submit this mission.")
-            missionId == null -> Text("This $trip was not linked to a mission, so it does not count. Start one under Missions first.")
-            !outcome.stepsAvailable && !outcome.replayed && !outcome.cycling ->
+            !outcome.stepsAvailable && !outcome.cycling ->
                 Text("Step data was unavailable. Allow physical activity access and try another walk.")
             outcome.result.durationSec <= 0 -> Text("The $trip needs a measurable duration.")
             else -> {
@@ -92,8 +84,17 @@ fun ActivityRewards(receipt: ActivityReceipt) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Activity accepted", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         receipt.missionsCompleted.forEach { Text("Mission completed: $it", fontWeight = FontWeight.Bold) }
-        receipt.xpAwarded?.let { Text("XP earned: +$it") }
+        receipt.xpAwarded?.let {
+            Text(
+                when {
+                    it > 0 -> "XP earned: +$it"
+                    receipt.shortWalk -> "Your steps are added to your missions. A walk of 100 m and 1 minute or more also earns XP."
+                    else -> "Trip recorded. You already earned XP for 3 walks or rides today."
+                }
+            )
+        }
         if (receipt.streakBonusXp > 0) Text("Streak bonus: +${receipt.streakBonusXp} XP")
+        if (receipt.missionBonusXp > 0) Text("Mission bonus: +${receipt.missionBonusXp} XP")
         receipt.totalXp?.let { Text("Total XP: $it") }
         receipt.co2SavedKg?.takeIf { it > 0 }?.let { Text("CO₂ saved: ${"%.2f".format(it)} kg") }
         receipt.streakDays?.let { Text("Streak: $it day(s)") }

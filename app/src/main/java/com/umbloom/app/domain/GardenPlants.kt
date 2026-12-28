@@ -13,7 +13,9 @@ data class GardenPlant(
     val row: Int,
     val scale: Float = 1f,
     /** Decorations do not sway, grow or need water. */
-    val decoration: Boolean = false
+    val decoration: Boolean = false,
+    /** Unlocked by this many steps in one day instead of by level. */
+    val requiredSteps: Int? = null
 )
 
 object GardenPlants {
@@ -40,8 +42,14 @@ object GardenPlants {
         // Level 5
         GardenPlant("minifor", "🌳", 5, 2, 0, 1.7f),
         GardenPlant("pond", "🐸", 5, 0, 3, decoration = true),
-        GardenPlant("lantern", "🏮", 5, 3, 2, decoration = true)
+        GardenPlant("lantern", "🏮", 5, 3, 2, decoration = true),
+        // Step milestones
+        GardenPlant("tulip", "🌷", 1, 1, 2, requiredSteps = 3000),
+        GardenPlant("rose", "🌹", 1, 2, 1, requiredSteps = 5000),
+        GardenPlant("cactus", "🌵", 1, 0, 0, requiredSteps = 8000),
+        GardenPlant("cherryblossom", "🌸", 1, 3, 0, requiredSteps = 10000)
     )
 
-    fun unlockedAt(level: Int): List<GardenPlant> = demo.filter { it.requiredLevel <= level }
+    fun unlockedAt(level: Int): List<GardenPlant> =
+        demo.filter { it.requiredSteps == null && it.requiredLevel <= level }
 }
