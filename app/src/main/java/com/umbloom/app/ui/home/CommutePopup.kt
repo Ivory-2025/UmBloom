@@ -56,11 +56,11 @@ fun CommutePopup(
         ).show()
     }
 
-    HomePopup("Getting to class", onDismiss) {
+    HomePopup("Weather tip for your class", onDismiss) {
         when (state) {
             CommuteUiState.NoClassTime -> {
                 Text(
-                    "Set your class time to see whether to walk or take the shuttle.",
+                    "Set your class time. UMbloom checks the weather forecast and suggests walking or the shuttle.",
                     Modifier.padding(vertical = 6.dp), fontSize = 13.sp, color = MutedSlate
                 )
                 Button(

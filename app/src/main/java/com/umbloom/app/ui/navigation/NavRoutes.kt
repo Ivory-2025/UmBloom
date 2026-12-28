@@ -24,6 +24,7 @@ sealed class Screen(val route: String) {
     }
     object ShuttleCheckIn : Screen("shuttle_checkin")
     object Profile : Screen("profile")
+    object XpHistory : Screen("xp_history")
     object MissionTracking : Screen("mission_tracking/{missionId}") {
         fun createRoute(missionId: String) =
             "mission_tracking/${android.net.Uri.encode(missionId)}"
@@ -50,5 +51,5 @@ val bottomNavItems = listOf(
     BottomNavItem(Screen.Profile.route, "Profile", Icons.Default.Person)
 )
 
-// Opened from the top bar instead of the bottom bar. AI Help hides the top bar, so it is not listed.
-val secondaryRoutes = listOf(Screen.Leaderboard.route)
+// Pages outside the bottom bar that keep both bars. AI Help hides the top bar, so it is not listed.
+val secondaryRoutes = listOf(Screen.Leaderboard.route, Screen.XpHistory.route)

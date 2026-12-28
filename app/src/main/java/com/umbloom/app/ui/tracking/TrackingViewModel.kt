@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.umbloom.app.data.FacultyBuildings
 import com.umbloom.app.data.Place
 import com.umbloom.app.data.activity.ActivityReceipt
 import com.umbloom.app.data.activity.WalkingActivityRepository
@@ -157,7 +158,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         routeJob?.cancel(); route = null; routeProgress = null; routeFailed = false; nextRouteMs = 0
         heading = null; headingFrom = null
 
-        val s = TrackingSession(destLat = dest?.lat, destLng = dest?.lng)
+        val s = TrackingSession(dest?.let { FacultyBuildings.arrivalPoints(getApplication(), it) }.orEmpty())
         session = s
         // Android only allows a location service once location permission is granted.
         serviceRunning = locationGranted
@@ -255,7 +256,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                submissionError = "Could not submit the trip. Check your connection and sign-in, then try again."
+                submissionError = "Your trip is not saved yet. Check your connection and sign-in, then try again."
             } finally {
                 isSubmitting = false
             }

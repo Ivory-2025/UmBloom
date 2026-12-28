@@ -2,9 +2,11 @@ package com.umbloom.app.ui.tracking
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -15,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -29,7 +32,7 @@ fun WalkingResultScreen(
     receipt: ActivityReceipt?,
     error: String?,
     doneLabel: String,
-    onSubmit: () -> Unit,
+    onRetrySave: () -> Unit,
     onRetryWalk: () -> Unit,
     onDone: () -> Unit
 ) {
@@ -60,10 +63,18 @@ fun WalkingResultScreen(
                 Text("Step data was unavailable. Allow physical activity access and try another walk.")
             outcome.result.durationSec <= 0 -> Text("The $trip needs a measurable duration.")
             else -> {
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(onClick = onSubmit, enabled = !isSubmitting, modifier = Modifier.fillMaxWidth()) {
-                    if (isSubmitting) CircularProgressIndicator()
-                    else Text(if (error == null) "Submit activity" else "Try submitting again")
+                // The trip saves itself, so there is only a button when that failed
+                if (error == null || isSubmitting) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                        Text("Saving your $trip…")
+                    }
+                } else {
+                    Text(error, color = MaterialTheme.colorScheme.error)
+                    Button(onClick = onRetrySave, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.umbloom.app.ui.navigation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.umbloom.app.ui.theme.BotanicalGreen
 import com.umbloom.app.ui.theme.BotanicalGreenDark
+import com.umbloom.app.ui.theme.Brass
 import com.umbloom.app.ui.theme.HairlineBorder
 import com.umbloom.app.ui.theme.InactiveTab
 import com.umbloom.app.ui.theme.WarmCreamBg
@@ -56,7 +60,7 @@ fun AppTopBar(
                     color = BotanicalGreenDark
                 )
                 TopBarIcon(Icons.Default.EmojiEvents, "Leaderboard", currentRoute == Screen.Leaderboard.route, onLeaderboard)
-                TopBarIcon(Icons.Default.AutoAwesome, "AI Help", currentRoute == Screen.AIAssistant.route, onAiHelp)
+                AskAiButton(onAiHelp)
             }
             HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
         }
@@ -67,6 +71,20 @@ fun AppTopBar(
 private fun TopBarIcon(icon: ImageVector, description: String, selected: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Icon(icon, contentDescription = description, tint = if (selected) BotanicalGreen else InactiveTab)
+    }
+}
+
+/** Has a label, because users did not recognise the icon alone. */
+@Composable
+private fun AskAiButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.padding(start = 4.dp, end = 8.dp).height(40.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = BotanicalGreen, contentColor = Color.White),
+        contentPadding = PaddingValues(start = 12.dp, end = 16.dp)
+    ) {
+        Icon(Icons.Default.AutoAwesome, contentDescription = null, Modifier.size(18.dp), tint = Brass)
+        Text("Ask AI", Modifier.padding(start = 6.dp), maxLines = 1, fontWeight = FontWeight.SemiBold)
     }
 }
 

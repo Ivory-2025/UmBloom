@@ -16,11 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.LocalFlorist
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Umbrella
+import androidx.compose.material.icons.filled.WbCloudy
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -420,15 +420,21 @@ private fun HomeButtons(missionsLeft: Int, advice: CommuteAdvice?, onOpenPopup: 
             Icons.Default.Checklist, "Missions", { onOpenPopup(HomePopupKind.MISSIONS) },
             Modifier.weight(1f), count = missionsLeft
         )
+        // Shows the suggestion itself, so it is seen without opening the pop-up
         HomeButton(
             icon = when (advice?.takeShuttle) {
-                true -> Icons.Default.DirectionsBus
-                false -> Icons.AutoMirrored.Filled.DirectionsWalk
-                null -> Icons.Default.Schedule
+                true -> Icons.Default.Umbrella
+                false -> Icons.Default.WbSunny
+                null -> Icons.Default.WbCloudy
             },
-            label = "To class",
+            label = when (advice?.takeShuttle) {
+                true -> "Take bus"
+                false -> "Walk"
+                null -> "Weather"
+            },
             onClick = { onOpenPopup(HomePopupKind.CLASS) },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            highlighted = advice != null
         )
     }
 }
@@ -440,22 +446,29 @@ private fun HomeButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    count: Int = 0
+    count: Int = 0,
+    highlighted: Boolean = false
 ) {
     Box(modifier) {
         Surface(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth().height(40.dp),
             shape = CircleShape,
-            color = Color.White.copy(alpha = 0.94f),
+            color = if (highlighted) Leaf else Color.White.copy(alpha = 0.94f),
             shadowElevation = 4.dp
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
             ) {
-                Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = Leaf)
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
+                Icon(
+                    icon, contentDescription = null, Modifier.size(18.dp),
+                    tint = if (highlighted) Color.White else Leaf
+                )
+                Text(
+                    label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (highlighted) Color.White else Ink, maxLines = 1
+                )
             }
         }
         if (count > 0) {

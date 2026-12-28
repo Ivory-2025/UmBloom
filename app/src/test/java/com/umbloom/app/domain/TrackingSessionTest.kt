@@ -55,11 +55,48 @@ class TrackingSessionTest {
 
     @Test
     fun `arrival and the distance to go`() {
-        val session = TrackingSession(destLat = lat + 100 / 111_195.0, destLng = lng)
+        val session = TrackingSession(listOf(building(100.0)))
         assertFalse(session.onSample(at(0, 0.0)))
         assertEquals(100.0, session.remainingM!!, 1.0)
         assertFalse(session.onSample(at(60, 80.0)))
         assertFalse(session.onSample(at(61, 82.0)))
         assertTrue(session.onSample(at(62, 84.0)))
+    }
+
+    private fun building(north: Double) = ArrivalPoint(lat + north / 111_195.0, lng, 30.0)
+
+    @Test
+    fun `any building of the faculty counts as arriving`() {
+        val session = TrackingSession(listOf(building(900.0), building(100.0)))
+        assertFalse(session.onSample(at(0, 0.0)))
+        assertFalse(session.onSample(at(60, 80.0)))
+        assertFalse(session.onSample(at(61, 82.0)))
+        assertTrue(session.onSample(at(62, 84.0)))
+    }
+
+    @Test
+    fun `starting at one building does not end a walk to another`() {
+        val session = TrackingSession(listOf(building(0.0), building(300.0)))
+        for (s in 0..200) assertFalse(session.onSample(at(s, 1.3 * s)))
+        assertEquals(40.0, session.remainingM!!, 1.0)
+        assertTrue((201..220).any { session.onSample(at(it, 1.3 * it)) })
+    }
+
+    @Test
+    fun `weak GPS next to a building still notices the arrival but adds no distance`() {
+        val session = TrackingSession(listOf(building(100.0)))
+        for (s in 0..45) session.onSample(at(s, 1.3 * s))
+        val walked = session.distanceM
+        assertFalse(session.onSample(at(60, 80.0, accuracy = 30f)))
+        assertFalse(session.onSample(at(61, 82.0, accuracy = 30f)))
+        assertTrue(session.onSample(at(62, 84.0, accuracy = 30f)))
+        assertEquals(walked, session.distanceM, 0.0)
+    }
+
+    @Test
+    fun `very weak GPS never counts as arriving`() {
+        val session = TrackingSession(listOf(building(100.0)))
+        session.onSample(at(0, 0.0))
+        for (s in 60..80) assertFalse(session.onSample(at(s, 100.0, accuracy = 60f)))
     }
 }
