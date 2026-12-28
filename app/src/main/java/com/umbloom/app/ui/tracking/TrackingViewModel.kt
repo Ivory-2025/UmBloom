@@ -86,6 +86,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
     private var stepsJob: Job? = null
     private var session: TrackingSession? = null
     private var stepsPerKm = 0
+    private var serviceRunning = false
 
     /** Reads GPS before Start so the button can wait for a good fix. */
     fun startPreview() {
@@ -125,6 +126,11 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
 
         val s = TrackingSession(destLat = dest.lat, destLng = dest.lng)
         session = s
+        // Android only allows a location service once location permission is granted.
+        serviceRunning = locationGranted
+        if (serviceRunning) {
+            TrackingService.start(getApplication(), "${if (cycling) "Ride" else "Walk"} to ${dest.name}")
+        }
 
         val source: LocationSource
         if (useReplay) {
@@ -157,6 +163,14 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         job?.cancel()
         finish(false)
     }
+
+    /** The user has seen the result, or the trip ended, so the background service can stop. */
+    fun stopService() {
+        if (serviceRunning) TrackingService.stop(getApplication())
+        serviceRunning = false
+    }
+
+    override fun onCleared() = stopService()
 
     fun resetOutcome() {
         if (isSubmitting) return
@@ -221,6 +235,11 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
             )
             val name = selectedPlace?.name ?: "destination"
             status = if (arrived) "Arrived at $name" else "Stopped before reaching $name"
+        }
+        if (arrived && serviceRunning) {
+            TrackingService.showArrived(getApplication(), selectedPlace?.name ?: "your destination")
+        } else {
+            stopService()
         }
         if (!useReplay) startPreview()
     }

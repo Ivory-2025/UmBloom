@@ -36,6 +36,8 @@ fun TrackingScreen(
 
     val finished = vm.outcome
     if (finished != null) {
+        // Runs only when the user is looking at the result, not while the app is in the background.
+        LaunchedEffect(finished) { vm.stopService() }
         WalkingResultScreen(
             outcome = finished,
             missionId = missionId,
@@ -73,13 +75,15 @@ fun TrackingScreen(
             Manifest.permission.ACCESS_COARSE_LOCATION
         )
         if (Build.VERSION.SDK_INT >= 29 && !cycling) perms += Manifest.permission.ACTIVITY_RECOGNITION
+        if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
         launcher.launch(perms.toTypedArray())
     }
 
     LaunchedEffect(Unit) {
         vm.locationGranted = has(Manifest.permission.ACCESS_FINE_LOCATION)
         vm.stepsEnabled = Build.VERSION.SDK_INT < 29 || has(Manifest.permission.ACTIVITY_RECOGNITION)
-        if (!vm.locationGranted || (!vm.stepsEnabled && !cycling)) askPermissions()
+        val canNotify = Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS)
+        if (!vm.locationGranted || (!vm.stepsEnabled && !cycling) || !canNotify) askPermissions()
     }
     LaunchedEffect(cycling) { vm.selectReplayFor(cycling) }
 

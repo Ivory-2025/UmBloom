@@ -1,24 +1,3 @@
-// UMbloom Smart Campus Assistant (Module 6)
-// Request : POST { "question": "..." }  with the user's Supabase access token
-//           (supabase-kt functions.invoke sends it automatically)
-// Response: { "answer": "..." }, plus "map_url" when the answer is a walking route
-//
-// - Only signed-in users can ask (the token is checked with Supabase Auth).
-// - Each user can ask DAILY_LIMIT questions per Malaysia day (ai_usage table).
-// - Gemini answers ONLY from the verified, active rows of the campus_facts table.
-// - Nearest bus stop or recycling point: calculated here from the locations table too.
-// - Walking routes: Gemini only picks the two places from the locations table. The
-//   distance and time come from OpenStreetMap's walking router, and this file writes
-//   the answer, so the AI never makes up a path. If the router is down, the answer
-//   gives the straight-line distance and says so.
-//   Router rules: at most 1 request a second, no heavy use, show the OpenStreetMap
-//   credit. See https://routing.openstreetmap.de/about.html
-//
-// Secrets (Dashboard -> Edge Functions -> Secrets): GEMINI_API_KEY
-// Optional: GEMINI_MODEL (default gemini-3.5-flash-lite), AI_DAILY_LIMIT (default 20)
-// SUPABASE_URL and SUPABASE_ANON_KEY are provided by Supabase automatically.
-// Deploy: supabase functions deploy ask-assistant
-
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
@@ -34,8 +13,6 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Messages the student should see (limit reached, empty question) use status 200,
-// because the app only shows the answer text of successful calls.
 function reply(status: number, answer: string, mapUrl?: string): Response {
   return new Response(JSON.stringify(mapUrl ? { answer, map_url: mapUrl } : { answer }), {
     status,
