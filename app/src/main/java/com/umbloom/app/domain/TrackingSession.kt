@@ -39,7 +39,7 @@ class TrackingSession(
 
     /**
      * Returns true when the user has arrived at the destination.
-     * [steps] is the step count so far, or null when steps are not counted (cycling, replay).
+     * [steps] is the step count so far, or null when steps are not counted (cycling).
      */
     fun onSample(s: LocationSample, steps: Int? = null): Boolean {
         if (s.accuracyM > maxAccuracyM) return false      // accuracy gate

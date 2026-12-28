@@ -48,7 +48,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -111,7 +111,7 @@ private val LocationPermissions =
     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
 @Composable
-fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
+fun MapScreen(onStartTracking: () -> Unit, onShuttleCheckIn: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val focusManager = LocalFocusManager.current
@@ -298,7 +298,7 @@ fun MapScreen(onStartTracking: () -> Unit, onScanShuttle: () -> Unit = {}) {
                 onOpen = ::open,
                 onClose = { selectedCode = null },
                 onStartTracking = onStartTracking,
-                onScanShuttle = onScanShuttle
+                onShuttleCheckIn = onShuttleCheckIn
             )
         }
     }
@@ -537,7 +537,7 @@ private fun BottomPanel(
     onOpen: (Place) -> Unit,
     onClose: () -> Unit,
     onStartTracking: () -> Unit,
-    onScanShuttle: () -> Unit
+    onShuttleCheckIn: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -557,7 +557,7 @@ private fun BottomPanel(
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PanelButton("Track a walk", Icons.AutoMirrored.Filled.DirectionsWalk, true, onStartTracking, Modifier.weight(1f))
-                PanelButton("Scan shuttle QR", Icons.Default.QrCodeScanner, false, onScanShuttle, Modifier.weight(1f))
+                PanelButton("Bus check-in", Icons.Default.DirectionsBus, false, onShuttleCheckIn, Modifier.weight(1f))
             }
         }
     }

@@ -463,7 +463,7 @@ fun MissionDetailScreen(
                                 val btnText = when (status) {
                                     MissionStatus.AVAILABLE -> "Start Mission"
                                     MissionStatus.ONGOING -> when {
-                                        isShuttle -> "Scan shuttle QR"
+                                        isShuttle -> "Check in at a bus stop"
                                         isCycling -> "Record a ride"
                                         else -> "Resume Walking Mission"
                                     }

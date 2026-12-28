@@ -41,8 +41,8 @@ fun rejectionText(reason: String?): String = when (reason) {
     "too_short" -> "The trip was too short."
     "duplicate" -> "A similar activity was recently recorded."
     "daily_cap" -> "You reached today's limit of 3 rewarded activities."
-    "unknown_stop" -> "This QR code is not a UM shuttle stop."
-    "not_near_stop" -> "You need to be at the shuttle stop to check in."
+    "unknown_stop" -> "This bus stop is not in the UM shuttle list."
+    "not_near_stop" -> "You need to be within 150 m of the bus stop to check in."
     "location_required" -> "Your location is needed to check in at the stop."
     "unsupported_type" -> "This activity type cannot be submitted yet."
     "invalid_input" -> "The recorded trip data was incomplete."
@@ -68,7 +68,7 @@ class WalkingActivityRepository {
         return client.postgrest.rpc("submit_activity", arguments).decodeAs<ActivityReceipt>()
     }
 
-    /** Shuttle QR check-in: the stop code from the QR plus the phone's location. */
+    /** Shuttle check-in: the nearest stop plus the phone's location, which the server checks again. */
     suspend fun checkInBus(stopCode: String, lat: Double, lng: Double): ActivityReceipt {
         val client = requireBackend()
         client.requireUserId()

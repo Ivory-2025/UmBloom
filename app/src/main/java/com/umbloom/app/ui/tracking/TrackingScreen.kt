@@ -1,7 +1,6 @@
 package com.umbloom.app.ui.tracking
 
 import android.Manifest
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.umbloom.app.domain.REPLAY_ROUTES
 
 @Composable
 fun TrackingScreen(
@@ -52,7 +50,6 @@ fun TrackingScreen(
         return
     }
     val context = LocalContext.current
-    val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     var query by remember { mutableStateOf("") }
     val filtered = vm.places.filter {
         it.name.contains(query, ignoreCase = true) || it.code.contains(query, ignoreCase = true)
@@ -85,11 +82,10 @@ fun TrackingScreen(
         val canNotify = Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS)
         if (!vm.locationGranted || (!vm.stepsEnabled && !cycling) || !canNotify) askPermissions()
     }
-    LaunchedEffect(cycling) { vm.selectReplayFor(cycling) }
 
     // keep reading GPS before Start so the button knows when the fix is good
-    LaunchedEffect(vm.locationGranted, vm.useReplay) {
-        if (vm.locationGranted && !vm.useReplay) vm.startPreview() else vm.stopPreview()
+    LaunchedEffect(vm.locationGranted) {
+        if (vm.locationGranted) vm.startPreview() else vm.stopPreview()
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -125,42 +121,17 @@ fun TrackingScreen(
             }
         }
 
-        if (isDebug) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = vm.useReplay,
-                    onCheckedChange = { vm.useReplay = it },
-                    enabled = !vm.isTracking
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(if (vm.useReplay) "Replay route (debug)" else "Live GPS")
-            }
-            if (vm.useReplay) {
-                REPLAY_ROUTES.forEach { r ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { vm.selectedRoute = r },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = vm.selectedRoute == r, onClick = { vm.selectedRoute = r })
-                        Text(r.label)
-                    }
-                }
-            }
+        if (!vm.locationGranted) {
+            Text("Location permission is needed to track your trip. If the pop-up does not appear, allow it in Settings > Apps > UMbloom > Permissions.")
+            Button(onClick = { askPermissions() }) { Text("Allow location") }
+        } else {
+            Text(
+                vm.accuracyM?.let { "GPS accuracy: ${it.toInt()} m (need ${GPS_GATE_M.toInt()} m or better)" }
+                    ?: "Locating..."
+            )
         }
 
-        if (!vm.useReplay) {
-            if (!vm.locationGranted) {
-                Text("Location permission is needed to track your trip. If the pop-up does not appear, allow it in Settings > Apps > UMbloom > Permissions.")
-                Button(onClick = { askPermissions() }) { Text("Allow location") }
-            } else {
-                Text(
-                    vm.accuracyM?.let { "GPS accuracy: ${it.toInt()} m (need ${GPS_GATE_M.toInt()} m or better)" }
-                        ?: "Locating..."
-                )
-            }
-        }
-
-        val ready = vm.useReplay || (vm.accuracyM?.let { it <= GPS_GATE_M } == true)
+        val ready = vm.accuracyM?.let { it <= GPS_GATE_M } == true
         Button(
             onClick = { vm.start(cycling) },
             enabled = vm.canStart,
@@ -176,7 +147,6 @@ fun TrackingScreen(
             cycling = cycling,
             steps = vm.liveSteps,
             stepsHint = when {
-                vm.isReplaying -> "Replay with simulated steps"
                 vm.stepSensorMissing -> "This phone has no step sensor"
                 !vm.stepsEnabled -> "Allow Physical activity to count steps"
                 else -> null

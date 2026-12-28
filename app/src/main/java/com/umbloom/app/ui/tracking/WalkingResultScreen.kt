@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.umbloom.app.BuildConfig
 import com.umbloom.app.data.activity.ActivityReceipt
 import com.umbloom.app.data.activity.rejectionText
 
@@ -35,8 +34,6 @@ fun WalkingResultScreen(
     onRetryWalk: () -> Unit,
     onDone: () -> Unit
 ) {
-    // A replayed route can be submitted in debug builds only (tests and the demo video).
-    val replayBlocked = outcome.replayed && !BuildConfig.DEBUG
     val trip = if (outcome.cycling) "ride" else "walk"
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -51,8 +48,7 @@ fun WalkingResultScreen(
                 Text("${trip.replaceFirstChar { it.uppercase() }} summary", style = MaterialTheme.typography.titleMedium)
                 Text("Distance: ${outcome.result.distanceM.toInt()} m")
                 Text("Duration: ${outcome.result.durationSec} s")
-                if (!outcome.cycling) Text(if (outcome.stepsAvailable || outcome.replayed) "Steps: ${outcome.steps}" else "Steps unavailable")
-                if (outcome.replayed) Text(if (outcome.cycling) "Debug replay" else "Debug replay (simulated steps)", color = MaterialTheme.colorScheme.secondary)
+                if (!outcome.cycling) Text(if (outcome.stepsAvailable) "Steps: ${outcome.steps}" else "Steps unavailable")
             }
         }
         when {
@@ -61,10 +57,9 @@ fun WalkingResultScreen(
                 Text("Activity was not accepted", style = MaterialTheme.typography.titleMedium)
                 Text(rejectionText(receipt.reason))
             }
-            replayBlocked -> Text("Debug replay. Replays can only be submitted from a debug build.")
             !outcome.arrived -> Text("Reach the destination to submit this mission.")
             missionId == null -> Text("This $trip was not linked to a mission, so it does not count. Start one under Missions first.")
-            !outcome.stepsAvailable && !outcome.replayed && !outcome.cycling ->
+            !outcome.stepsAvailable && !outcome.cycling ->
                 Text("Step data was unavailable. Allow physical activity access and try another walk.")
             outcome.result.durationSec <= 0 -> Text("The $trip needs a measurable duration.")
             else -> {

@@ -186,14 +186,14 @@ fun AppNavigation(
                     onStartTracking = {
                         navController.navigate(Screen.Tracking.route)
                     },
-                    onScanShuttle = {
+                    onShuttleCheckIn = {
                         navController.navigate(Screen.ShuttleCheckIn.route)
                     }
                 )
             }
 
             composable(Screen.ShuttleCheckIn.route) {
-                com.umbloom.app.ui.checkin.QrScanScreen(
+                com.umbloom.app.ui.checkin.ShuttleCheckInScreen(
                     onDone = { navController.popBackStack() },
                     onCheckedIn = { missionViewModel.loadMissions() }
                 )

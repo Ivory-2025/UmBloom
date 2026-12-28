@@ -1,7 +1,7 @@
 -- ============================================================
 -- UMbloom M4: checkin_bus.sql
--- Shuttle check-in: the app scans the QR code at a stop and sends its code
--- plus the phone's location. The stop must exist and the phone must be near it.
+-- Shuttle check-in: the app sends the code of the nearest stop and the phone's
+-- location. The stop must exist and the phone must be near it.
 -- Rejected check-ins are saved too, with the reason (reject_activity).
 --
 -- Security: the user comes from auth.uid(), never from the app.
@@ -48,7 +48,7 @@ begin
     return reject_activity(v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 'unknown_stop');
   end if;
 
-  -- 2. The phone must be near the stop (stops a photo of the QR code being reused)
+  -- 2. The phone must be near the stop. The app checks this too, but only this check counts.
   if p_lat is null or p_lng is null then
     return reject_activity(v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 'location_required');
   end if;
@@ -92,7 +92,7 @@ begin
   ) returning activity_id into v_activity_id;
 
   -- 6. Count this ride toward every active shuttle mission. A mission the user has
-  --    not started yet is started here, so scanning from the map also counts.
+  --    not started yet is started here, so checking in from the map also counts.
   for v_mission in
     select id, title, target_amount, cycle::text as cycle
     from missions
