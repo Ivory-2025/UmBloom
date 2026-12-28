@@ -12,6 +12,11 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Lets the app see whether UM Touch is installed, to open it for live buses. -->
+    <queries>
+        <package android:name="my.edu.um.app" />
+    </queries>
+
     <application
 
         android:allowBackup="true"

@@ -47,6 +47,7 @@ fun missionDeadline(mission: Mission, now: Instant = Instant.now()): String {
 /**
  * The row to show for each mission: the ongoing one, otherwise the newest finished one.
  * A mission finished in an earlier cycle is left out, so it can be started again.
+ * Daily steps and the special challenge start from zero in every cycle, as on the server.
  */
 fun currentUserMissions(
     missions: List<Mission>,
@@ -54,6 +55,10 @@ fun currentUserMissions(
     now: Instant = Instant.now()
 ): Map<String, UserMission> {
     val cycles = missions.associate { it.id to it.cycle }
+    val totals = missions.filter {
+        it.category == MissionCategory.SPECIAL ||
+            (it.cycle == MissionCycle.DAILY && it.unit.equals("steps", ignoreCase = true))
+    }.associate { it.id to it.cycle }
     return userMissions
         .filter { row ->
             val cycle = cycles[row.missionId]
@@ -64,7 +69,12 @@ fun currentUserMissions(
         .groupBy { it.missionId }
         .mapValues { (_, rows) ->
             val newestFirst = rows.sortedByDescending { parseTime(it.startedAt) ?: Instant.MIN }
-            newestFirst.firstOrNull { it.status == MissionStatus.ONGOING } ?: newestFirst.first()
+            val row = newestFirst.firstOrNull { it.status == MissionStatus.ONGOING } ?: newestFirst.first()
+            val startedAt = parseTime(row.startedAt)
+            val totalCycle = totals[row.missionId]
+            if (totalCycle != null && row.status == MissionStatus.ONGOING &&
+                startedAt != null && startedAt < cycleStart(totalCycle, now)
+            ) row.copy(progress = 0.0) else row
         }
 }
 

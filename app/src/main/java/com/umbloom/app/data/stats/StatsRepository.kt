@@ -18,6 +18,9 @@ data class UserStats(
     @SerialName("total_xp") val totalXp: Int,
     @SerialName("co2_avoided_kg") val co2AvoidedKg: Double,
     @SerialName("verified_activities") val verifiedActivities: Int,
+    // Null until step_totals.sql is in the database; then Home and Profile leave the steps out
+    @SerialName("steps_today") val stepsToday: Int? = null,
+    @SerialName("total_steps") val totalSteps: Long? = null,
     val garden: List<GardenPosition> = emptyList()
 )
 

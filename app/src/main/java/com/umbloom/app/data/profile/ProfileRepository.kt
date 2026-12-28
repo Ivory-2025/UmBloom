@@ -14,6 +14,13 @@ data class ProfileRecord(
     @SerialName("residential_college") val residentialCollege: String? = null
 )
 
+/** Codes of the built-in picture and header. */
+@Serializable
+data class ProfileLook(
+    val avatar: String,
+    @SerialName("header_style") val header: String
+)
+
 @Serializable
 private data class ProfileUpsert(
     val id: String,
@@ -38,6 +45,24 @@ class ProfileRepository {
         return client.postgrest["profiles"].select(
             columns = Columns.list("username", "faculty", "residential_college")
         ) { filter { eq("id", id) } }.decodeSingle()
+    }
+
+    /** Separate from [load], so signing in still works while the two columns are not in the database. */
+    suspend fun loadLook(): ProfileLook {
+        val client = requireBackend()
+        val id = client.requireUserId()
+        return client.postgrest["profiles"].select(
+            columns = Columns.list("avatar", "header_style")
+        ) { filter { eq("id", id) } }.decodeSingle()
+    }
+
+    suspend fun saveLook(look: ProfileLook): ProfileLook {
+        val client = requireBackend()
+        val id = client.requireUserId()
+        return client.postgrest["profiles"].update(look) {
+            filter { eq("id", id) }
+            select(columns = Columns.list("avatar", "header_style"))
+        }.decodeSingle()
     }
 
     suspend fun save(profile: ProfileRecord): ProfileRecord {

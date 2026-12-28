@@ -18,6 +18,9 @@
                 category       text not null,
                 required_level int  not null references public.levels(level_number)
               );
+              -- Plants with required_steps are step milestones: see 20261228090000_daily_steps.sql,
+              -- which must be run after this file and before the first activity.
+              alter table public.plants add column if not exists required_steps int;
 
               create table if not exists public.badges (
                 code        text primary key,
@@ -123,6 +126,7 @@
                 v_rows      int;
                 v_badges    jsonb := '[]'::jsonb;
                 v_plants    jsonb := '[]'::jsonb;
+                v_steps     int   := public.best_day_steps(p_user_id);
               begin
                 if p_xp is null or p_xp < 0 then
                   raise exception 'p_xp must be zero or more';
@@ -156,7 +160,8 @@
                   insert into public.user_plants (user_id, plant_code)
                   select p_user_id, p.code
                     from public.plants p
-                   where p.required_level <= v_new_level
+                   where (p.required_steps is null and p.required_level <= v_new_level)
+                      or p.required_steps <= v_steps
                   on conflict do nothing
                   returning plant_code
                 )
@@ -188,6 +193,7 @@
                         (select coalesce(pr.streak_days, 0) from public.profiles pr
                           where pr.id = p_user_id)
                       when 'level' then v_new_level
+                      when 'daily_steps' then v_steps
                       else 0
                     end;
                   exception

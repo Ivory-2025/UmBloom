@@ -11,7 +11,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 @Serializable
-data class PlantInfo(val code: String, val name: String, @SerialName("required_level") val requiredLevel: Int)
+data class PlantInfo(
+    val code: String,
+    val name: String,
+    @SerialName("required_level") val requiredLevel: Int,
+    /** Set for plants unlocked by this many steps in one day instead of by level. */
+    @SerialName("required_steps") val requiredSteps: Int? = null
+)
 @Serializable
 data class OwnedPlant(
     @SerialName("plant_code") val code: String,
@@ -51,7 +57,7 @@ class SupabaseGardenRepository : GardenRepository {
         val client = requireBackend()
         val id = client.requireUserId()
         val plants = client.postgrest["plants"].select(
-            columns = Columns.list("code", "name", "required_level")
+            columns = Columns.list("code", "name", "required_level", "required_steps")
         ).decodeList<PlantInfo>()
         val owned = client.postgrest["user_plants"].select(
             columns = Columns.list("plant_code", "pos_x", "pos_y", "water_count", "last_watered_on")

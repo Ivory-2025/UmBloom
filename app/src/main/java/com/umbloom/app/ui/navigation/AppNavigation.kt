@@ -1,16 +1,17 @@
 package com.umbloom.app.ui.navigation
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -32,11 +33,15 @@ import com.umbloom.app.ui.leaderboard.LeaderboardScreen
 import com.umbloom.app.ui.assistant.AssistantScreen
 import com.umbloom.app.ui.theme.WarmCreamBg
 import com.umbloom.app.ui.home.HomeScreen
+import com.umbloom.app.ui.steps.PhoneStepsRewardDialog
+import com.umbloom.app.ui.steps.PhoneStepsState
+import com.umbloom.app.ui.steps.PhoneStepsViewModel
 
 @Composable
 fun AppNavigation(
     sessionViewModel: SessionViewModel = viewModel(),
-    missionViewModel: MissionViewModel = viewModel()
+    missionViewModel: MissionViewModel = viewModel(),
+    phoneSteps: PhoneStepsViewModel = viewModel()
 ) {
     val navController = rememberNavController()
     val sessionState by sessionViewModel.uiState.collectAsState()
@@ -46,6 +51,21 @@ fun AppNavigation(
     LaunchedEffect(sessionState.userId) {
         if (sessionState.isLoggedIn) missionViewModel.onSignedIn()
     }
+
+    // Steps counted while the app was closed: save them each time the app opens. Not during a
+    // recorded walk, whose steps are saved with the walk; then it runs when that page closes.
+    var stepsSaved by remember { mutableIntStateOf(0) }
+    fun saveSteps() = phoneSteps.sync(sessionState.userId) {
+        stepsSaved++
+        missionViewModel.loadMissions()
+    }
+    val canSaveSteps = sessionState.isLoggedIn && !sessionState.needsOnboarding &&
+        currentRoute != Screen.Tracking.route && currentRoute != Screen.MissionTracking.route
+    LifecycleResumeEffect(sessionState.userId, canSaveSteps) {
+        if (canSaveSteps) saveSteps()
+        onPauseOrDispose { }
+    }
+    phoneSteps.reward?.let { if (canSaveSteps) PhoneStepsRewardDialog(it, phoneSteps::closeReward) }
 
     val mainRoutes = bottomNavItems.map { it.route }
     val showTopBar = sessionState.isLoggedIn &&
@@ -139,7 +159,8 @@ fun AppNavigation(
 
             composable(Screen.Profile.route) {
                 com.umbloom.app.ui.profile.ProfileScreen(
-                    sessionViewModel = sessionViewModel
+                    sessionViewModel = sessionViewModel,
+                    reloadKey = stepsSaved
                 )
             }
 
@@ -174,6 +195,8 @@ fun AppNavigation(
                 HomeScreen(
                     sessionViewModel = sessionViewModel,
                     missionViewModel = missionViewModel,
+                    reloadKey = stepsSaved,
+                    stepsOff = phoneSteps.state == PhoneStepsState.NeedsPermission,
                     onOpenMissions = { navController.navigate(Screen.Missions.route) { launchSingleTop = true } },
                     onOpenMission = { missionId ->
                         navController.navigate(Screen.MissionDetail.createRoute(missionId))
@@ -183,8 +206,8 @@ fun AppNavigation(
 
             composable(Screen.CampusMap.route) {
                 com.umbloom.app.ui.map.MapScreen(
-                    onStartTracking = {
-                        navController.navigate(Screen.Tracking.route)
+                    onStartTracking = { placeCode, startNow ->
+                        navController.navigate(Screen.Tracking.createRoute(placeCode, startNow))
                     },
                     onShuttleCheckIn = {
                         navController.navigate(Screen.ShuttleCheckIn.route)
@@ -199,28 +222,33 @@ fun AppNavigation(
                 )
             }
 
-            composable(Screen.Tracking.route) {
+            composable(
+                Screen.Tracking.route,
+                arguments = listOf(
+                    androidx.navigation.navArgument("to") { nullable = true; defaultValue = null },
+                    androidx.navigation.navArgument("start") {
+                        type = androidx.navigation.NavType.BoolType
+                        defaultValue = false
+                    }
+                )
+            ) { entry ->
                 val missionState by missionViewModel.uiState.collectAsState()
 
-                Column {
-                    androidx.compose.material3.TextButton(
-                        onClick = { navController.popBackStack() }
-                    ) {
-                        Text("← Back to campus map")
-                    }
-
-                    com.umbloom.app.ui.tracking.TrackingScreen(
-                        missionId = ongoingWalkingMission(missionState.missions, missionState.userMissions)?.id,
-                        doneLabel = "Back to map",
-                        onAccepted = { missionViewModel.loadMissions() },
-                        onDone = { navController.popBackStack() }
-                    )
-                }
+                com.umbloom.app.ui.tracking.TrackingScreen(
+                    missionId = ongoingWalkingMission(missionState.missions, missionState.userMissions)?.id,
+                    destinationCode = entry.arguments?.getString("to"),
+                    startNow = entry.arguments?.getBoolean("start") == true,
+                    doneLabel = "Back to map",
+                    onAccepted = { missionViewModel.loadMissions() },
+                    onDone = { navController.popBackStack() }
+                )
             }
 
             composable(Screen.Missions.route) {
                 MissionListScreen(
                     viewModel = missionViewModel,
+                    stepsState = phoneSteps.state,
+                    onStepsPermission = { saveSteps() },
                     onMissionClick = { missionId ->
                         navController.navigate(Screen.MissionDetail.createRoute(missionId))
                     }
@@ -258,20 +286,12 @@ fun AppNavigation(
                 val missionState by missionViewModel.uiState.collectAsState()
                 val category = missionState.missions.find { it.id == missionId }?.category
 
-                Column {
-                    androidx.compose.material3.TextButton(
-                        onClick = { navController.popBackStack() }
-                    ) {
-                        Text("← Back to mission")
-                    }
-
-                    com.umbloom.app.ui.tracking.TrackingScreen(
-                        missionId = missionId,
-                        cycling = category == MissionCategory.CYCLING,
-                        onAccepted = { missionViewModel.loadMissions() },
-                        onDone = { navController.popBackStack() }
-                    )
-                }
+                com.umbloom.app.ui.tracking.TrackingScreen(
+                    missionId = missionId,
+                    cycling = category == MissionCategory.CYCLING,
+                    onAccepted = { missionViewModel.loadMissions() },
+                    onDone = { navController.popBackStack() }
+                )
             }
         }
     }

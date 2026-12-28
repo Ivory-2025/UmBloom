@@ -22,6 +22,8 @@ data class ActivityReceipt(
     @SerialName("xp_awarded") val xpAwarded: Int? = null,
     @SerialName("streak_days") val streakDays: Int? = null,
     @SerialName("streak_bonus_xp") val streakBonusXp: Int = 0,
+    @SerialName("mission_bonus_xp") val missionBonusXp: Int = 0,
+    @SerialName("short_walk") val shortWalk: Boolean = false,
     @SerialName("total_xp") val totalXp: Int? = null,
     @SerialName("old_level") val oldLevel: Int? = null,
     @SerialName("new_level") val newLevel: Int? = null,
@@ -38,9 +40,8 @@ fun rejectionText(reason: String?): String = when (reason) {
     "zero_steps" -> "Too few steps were recorded. Make sure physical activity access is allowed."
     "car_speed" -> "The recorded speed was too high for this activity."
     "too_slow" -> "The recorded speed was too low for cycling."
-    "too_short" -> "The trip was too short."
-    "duplicate" -> "A similar activity was recently recorded."
-    "daily_cap" -> "You reached today's limit of 3 rewarded activities."
+    "too_short" -> "The ride was too short."
+    "duplicate" -> "This trip was already recorded."
     "unknown_stop" -> "This bus stop is not in the UM shuttle list."
     "not_near_stop" -> "You need to be within 150 m of the bus stop to check in."
     "location_required" -> "Your location is needed to check in at the stop."
@@ -53,8 +54,8 @@ fun walkingSpeedKmh(distanceM: Double, durationSec: Long): Double =
     if (durationSec > 0) distanceM / durationSec * 3.6 else 0.0
 
 class WalkingActivityRepository {
-    /** [type] is "walking" or "cycling". */
-    suspend fun submit(missionId: String, type: String, result: TrackingResult, steps: Int): ActivityReceipt {
+    /** [type] is "walking" or "cycling". The server moves every mission that the trip counts towards. */
+    suspend fun submit(missionId: String?, type: String, result: TrackingResult, steps: Int): ActivityReceipt {
         val client = requireBackend()
         client.requireUserId() // the server reads the user from the session, not from here
         val arguments = buildJsonObject {

@@ -66,6 +66,8 @@ import com.umbloom.app.data.model.MissionStatus
 import com.umbloom.app.data.model.UserMission
 import com.umbloom.app.ui.components.ErrorView
 import com.umbloom.app.ui.components.LoadingView
+import com.umbloom.app.ui.steps.PhoneStepsCard
+import com.umbloom.app.ui.steps.PhoneStepsState
 import com.umbloom.app.ui.theme.AmberXP
 import com.umbloom.app.ui.theme.AmberXpBg
 import com.umbloom.app.ui.theme.AmberXpBorder
@@ -88,6 +90,8 @@ import com.umbloom.app.ui.theme.WarmCreamBg
 @Composable
 fun MissionListScreen(
     viewModel: MissionViewModel,
+    stepsState: PhoneStepsState,
+    onStepsPermission: () -> Unit,
     onMissionClick: (String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -109,7 +113,9 @@ fun MissionListScreen(
         onMissionClick = onMissionClick,
         onCategorySelected = { viewModel.setCategoryFilter(it) },
         onStartMission = { onMissionClick(it) },
-        onRetry = { viewModel.loadMissions() }
+        onRetry = { viewModel.loadMissions() },
+        stepsState = stepsState,
+        onStepsPermission = onStepsPermission
     )
 }
 
@@ -120,7 +126,9 @@ fun MissionListContent(
     onMissionClick: (String) -> Unit,
     onCategorySelected: (MissionCategory?) -> Unit,
     onStartMission: (String) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    stepsState: PhoneStepsState = PhoneStepsState.Loading,
+    onStepsPermission: () -> Unit = {}
 ) {
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -170,6 +178,10 @@ fun MissionListContent(
                             StreakBanner(streakDays = state.streakDays)
                         }
 
+                        if (stepsState != PhoneStepsState.Loading) {
+                            item { PhoneStepsCard(stepsState, onStepsPermission) }
+                        }
+
                         item {
                             FilterChipsRow(
                                 selectedCategory = state.selectedCategory,
@@ -180,7 +192,8 @@ fun MissionListContent(
                         // Active Hero Mission Card (the streak already has its own banner above)
                         val activeMission = filteredMissions.firstOrNull {
                             val userM = state.userMissions[it.id]
-                            userM?.status == MissionStatus.ONGOING && it.category != MissionCategory.STREAK
+                            userM?.status == MissionStatus.ONGOING && it.category != MissionCategory.STREAK &&
+                                it.category != MissionCategory.SPECIAL
                         }
 
                         activeMission?.let { mission ->

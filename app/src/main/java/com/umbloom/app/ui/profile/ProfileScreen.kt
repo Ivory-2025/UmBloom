@@ -4,6 +4,7 @@ package com.umbloom.app.ui.profile
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Button
@@ -54,9 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +78,7 @@ import com.umbloom.app.ui.garden.GardenUiState
 import com.umbloom.app.ui.garden.GardenViewModel
 import com.umbloom.app.ui.home.HomeUiState
 import com.umbloom.app.ui.home.HomeViewModel
+import java.util.Locale
 
 private val Ink = Color(0xFF12332A)
 private val Leaf = Color(0xFF2C6E49)
@@ -89,6 +91,7 @@ private val Danger = Color(0xFFB5443F)
 @Composable
 fun ProfileScreen(
     sessionViewModel: SessionViewModel,
+    reloadKey: Int = 0, // changes when new steps were saved
     statsViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory()),
     gardenViewModel: GardenViewModel = viewModel(factory = GardenViewModel.Factory)
 ) {
@@ -98,7 +101,7 @@ fun ProfileScreen(
     val garden by gardenViewModel.state.collectAsState()
 
     // Reload each time the page opens, so XP and badges from a new activity show up.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reloadKey) {
         statsViewModel.load()
         gardenViewModel.load()
     }
@@ -111,6 +114,7 @@ fun ProfileScreen(
         onReloadProfile = sessionViewModel::reloadProfile,
         onReloadStats = statsViewModel::load,
         onSave = sessionViewModel::saveProfile,
+        onSaveLook = sessionViewModel::saveLook,
         // AppNavigation returns to Login when the session ends.
         onSignOut = sessionViewModel::logout
     )
@@ -131,15 +135,24 @@ private fun ProfileContent(
         onSuccess: () -> Unit,
         onFailure: (String) -> Unit
     ) -> Unit,
+    onSaveLook: (
+        avatar: String,
+        header: String,
+        onSuccess: () -> Unit,
+        onFailure: (String) -> Unit
+    ) -> Unit,
     onSignOut: () -> Unit
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
+    var showLookDialog by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
 
     val displayName = session.userName.ifBlank { "Friend" }
     val userStats = (stats as? HomeUiState.Success)?.stats
+    val picture = ProfilePicture.of(session.avatar)
+    val header = ProfileHeaderStyle.of(session.headerStyle)
     val openEditor = {
         saveError = null
         statusBanner = null
@@ -161,7 +174,13 @@ private fun ProfileContent(
                     val level = Levels.forXp(it.totalXp)
                     "Lv.${level.number} · ${level.title}"
                 },
-                onEditClick = openEditor
+                picture = picture,
+                header = header,
+                onLookClick = {
+                    saveError = null
+                    statusBanner = null
+                    showLookDialog = true
+                }
             )
         }
 
@@ -295,6 +314,18 @@ private fun ProfileContent(
                     )
                 }
             }
+
+            userStats.totalSteps?.let { total ->
+                item {
+                    StatTile(
+                        icon = Icons.AutoMirrored.Outlined.DirectionsWalk,
+                        value = String.format(Locale.US, "%,d", total),
+                        label = "Total steps saved in UMbloom",
+                        accent = Leaf,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    )
+                }
+            }
         } else {
             item {
                 if (stats is HomeUiState.Error) {
@@ -380,22 +411,6 @@ private fun ProfileContent(
                             label = "Residential College",
                             value = session.residentialCollege.ifBlank { "Not set" }
                         )
-
-                        Spacer(Modifier.height(2.dp))
-
-                        OutlinedButton(
-                            onClick = openEditor,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text(
-                                text = "Edit Profile Details",
-                                color = Ink,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
                     }
                 }
             }
@@ -435,6 +450,33 @@ private fun ProfileContent(
                 }
             }
         }
+    }
+
+    if (showLookDialog) {
+        LookDialog(
+            name = displayName,
+            initialPicture = picture,
+            initialHeader = header,
+            saving = saving,
+            error = saveError,
+            onDismiss = { if (!saving) showLookDialog = false },
+            onSave = { newPicture, newHeader ->
+                saving = true
+                saveError = null
+                onSaveLook(
+                    newPicture.code,
+                    newHeader.code,
+                    {
+                        saving = false
+                        showLookDialog = false
+                    },
+                    { error ->
+                        saving = false
+                        saveError = error
+                    }
+                )
+            }
+        )
     }
 
     if (showEditDialog) {
@@ -494,7 +536,9 @@ private fun ProfileHeader(
     displayName: String,
     email: String,
     levelLabel: String?,
-    onEditClick: () -> Unit
+    picture: ProfilePicture,
+    header: ProfileHeaderStyle,
+    onLookClick: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -515,157 +559,36 @@ private fun ProfileHeader(
                         )
                     )
             ) {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF12332A),
-                            Color(0xFF4B8063)
-                        ),
-                        startY = 0f,
-                        endY = size.height
-                    )
-                )
-
-                val backHill = Path().apply {
-                    moveTo(0f, size.height * 0.78f)
-                    quadraticTo(
-                        size.width * 0.25f,
-                        size.height * 0.56f,
-                        size.width * 0.55f,
-                        size.height * 0.74f
-                    )
-                    quadraticTo(
-                        size.width * 0.80f,
-                        size.height * 0.88f,
-                        size.width,
-                        size.height * 0.66f
-                    )
-                    lineTo(size.width, size.height)
-                    lineTo(0f, size.height)
-                    close()
-                }
-
-                drawPath(
-                    path = backHill,
-                    color = Color.White.copy(alpha = 0.08f)
-                )
-
-                val frontHill = Path().apply {
-                    moveTo(0f, size.height * 0.88f)
-                    quadraticTo(
-                        size.width * 0.35f,
-                        size.height * 0.72f,
-                        size.width * 0.68f,
-                        size.height * 0.84f
-                    )
-                    quadraticTo(
-                        size.width * 0.88f,
-                        size.height * 0.92f,
-                        size.width,
-                        size.height * 0.78f
-                    )
-                    lineTo(size.width, size.height)
-                    lineTo(0f, size.height)
-                    close()
-                }
-
-                drawPath(
-                    path = frontHill,
-                    color = Color.White.copy(alpha = 0.12f)
-                )
-
-                val leftLeaf = Path().apply {
-                    moveTo(size.width * 0.10f, size.height * 0.78f)
-                    quadraticTo(
-                        size.width * 0.02f,
-                        size.height * 0.48f,
-                        size.width * 0.20f,
-                        size.height * 0.36f
-                    )
-                    quadraticTo(
-                        size.width * 0.24f,
-                        size.height * 0.62f,
-                        size.width * 0.10f,
-                        size.height * 0.78f
-                    )
-                    close()
-                }
-
-                drawPath(
-                    path = leftLeaf,
-                    color = Color.White.copy(alpha = 0.14f)
-                )
-
-                val rightLeaf = Path().apply {
-                    moveTo(size.width * 0.86f, size.height * 0.72f)
-                    quadraticTo(
-                        size.width * 0.76f,
-                        size.height * 0.48f,
-                        size.width * 0.94f,
-                        size.height * 0.34f
-                    )
-                    quadraticTo(
-                        size.width * 0.98f,
-                        size.height * 0.58f,
-                        size.width * 0.86f,
-                        size.height * 0.72f
-                    )
-                    close()
-                }
-
-                drawPath(
-                    path = rightLeaf,
-                    color = Color.White.copy(alpha = 0.12f)
-                )
-            }
-
-            Surface(
-                onClick = onEditClick,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 14.dp, end = 16.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = Color.White.copy(alpha = 0.20f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        horizontal = 12.dp,
-                        vertical = 7.dp
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = "Edit profile",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-
-                    Text(
-                        text = "Edit",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
-                }
+                drawProfileHeader(header)
             }
 
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .offset(y = 36.dp)
-                    .size(80.dp)
-                    .background(Color(0xFFD9B871), CircleShape)
-                    .border(4.dp, SoftBg, CircleShape),
-                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = displayName.take(1).uppercase(),
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
+                ProfilePictureImage(
+                    picture, displayName, 80.dp,
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable(onClickLabel = "Change picture and header", onClick = onLookClick)
+                        .border(4.dp, SoftBg, CircleShape)
                 )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(26.dp)
+                        .background(Leaf, CircleShape)
+                        .border(2.dp, SoftBg, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Palette,
+                        contentDescription = "Change picture and header",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
 
@@ -1023,6 +946,7 @@ private fun ProfileScreenPreview() {
         onReloadProfile = {},
         onReloadStats = {},
         onSave = { _, _, _, _, _ -> },
+        onSaveLook = { _, _, _, _ -> },
         onSignOut = {}
     )
 }

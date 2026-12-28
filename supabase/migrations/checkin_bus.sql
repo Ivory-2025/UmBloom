@@ -24,12 +24,12 @@ declare
   v_user_id uuid := auth.uid();
   v_stop locations;
   v_distance_m double precision;
-  v_today int;
   v_activity_id uuid;
   v_current_streak int;
   v_today_myt date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
   v_xp_result jsonb;
   v_streak jsonb;
+  v_totals jsonb;
   v_mission record;
   v_user_mission_id uuid;
   v_status text;
@@ -74,16 +74,7 @@ begin
     return reject_activity(v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 'duplicate');
   end if;
 
-  -- 4. Same daily cap as walks (max 3 accepted activities per day)
-  select count(*) into v_today from activities
-  where user_id = v_user_id
-    and accepted = true
-    and (created_at at time zone 'Asia/Kuala_Lumpur')::date = v_today_myt;
-  if v_today >= 3 then
-    return reject_activity(v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 'daily_cap');
-  end if;
-
-  -- 5. Insert the shuttle_bus activity
+  -- 4. Insert the shuttle_bus activity
   insert into activities (
     user_id, mission_id, type, distance_m, duration_s,
     speed_kmh, steps, co2_saved_kg, xp_awarded, accepted, created_at
@@ -91,7 +82,7 @@ begin
     v_user_id, null, 'shuttle_bus', 0, 0, 0, 0, 0, 25, true, now()
   ) returning activity_id into v_activity_id;
 
-  -- 6. Count this ride toward every active shuttle mission. A mission the user has
+  -- 5. Count this ride toward every active shuttle mission. A mission the user has
   --    not started yet is started here, so checking in from the map also counts.
   for v_mission in
     select id, title, target_amount, cycle::text as cycle
@@ -137,7 +128,7 @@ begin
     end if;
   end loop;
 
-  -- 7. Update the streak before award_xp
+  -- 6. Update the streak before award_xp
   update profiles
   set streak_days = case
         when exists (
@@ -156,12 +147,15 @@ begin
   where id = v_user_id
   returning streak_days into v_current_streak;
 
-  -- 8. award_xp (shuttle_bus = 25)
+  -- 7. award_xp (shuttle_bus = 25)
   --    The streak mission adds its own XP on day 7, 14, 21...
   v_streak := record_streak_mission(v_user_id, v_current_streak);
-  v_xp_result := award_xp(v_user_id, v_activity_id, 25 + (v_streak->>'xp')::int);
+  --    The special challenge adds its own XP on the trip that reaches the target.
+  v_totals := record_total_missions(v_user_id);
+  v_xp_result := award_xp(v_user_id, v_activity_id,
+                          25 + (v_streak->>'xp')::int + (v_totals->>'xp')::int);
 
-  -- 9. One merged JSON object (jsonb, because json has no || operator)
+  -- 8. One merged JSON object (jsonb, because json has no || operator)
   return jsonb_build_object(
     'accepted', true,
     'reason', null,
@@ -171,7 +165,8 @@ begin
     'streak_days', v_current_streak,
     'streak_updated', true,
     'streak_bonus_xp', (v_streak->>'xp')::int,
-    'missions_completed', v_missions_completed || (v_streak->'missions')
+    'mission_bonus_xp', (v_totals->>'xp')::int,
+    'missions_completed', v_missions_completed || (v_streak->'missions') || (v_totals->'missions')
   ) || v_xp_result;
 end;
 $$;

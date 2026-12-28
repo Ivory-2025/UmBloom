@@ -148,5 +148,9 @@ private fun badgeEmoji(code: String): String = when (code) {
     "walks_10" -> "🥾"
     "co2_5" -> "🌍"
     "level_3" -> "🧭"
+    "steps_3000" -> "🚶"
+    "steps_5000" -> "🏃"
+    "steps_8000" -> "🏔️"
+    "steps_10000" -> "🏆"
     else -> "🏅"
 }
