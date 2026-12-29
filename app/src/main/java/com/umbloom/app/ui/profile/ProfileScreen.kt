@@ -92,6 +92,7 @@ private val Danger = Color(0xFFB5443F)
 fun ProfileScreen(
     sessionViewModel: SessionViewModel,
     reloadKey: Int = 0, // changes when new steps were saved
+    onOpenXpHistory: () -> Unit = {},
     statsViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory()),
     gardenViewModel: GardenViewModel = viewModel(factory = GardenViewModel.Factory)
 ) {
@@ -115,6 +116,7 @@ fun ProfileScreen(
         onReloadStats = statsViewModel::load,
         onSave = sessionViewModel::saveProfile,
         onSaveLook = sessionViewModel::saveLook,
+        onOpenXpHistory = onOpenXpHistory,
         // AppNavigation returns to Login when the session ends.
         onSignOut = sessionViewModel::logout
     )
@@ -141,6 +143,7 @@ private fun ProfileContent(
         onSuccess: () -> Unit,
         onFailure: (String) -> Unit
     ) -> Unit,
+    onOpenXpHistory: () -> Unit,
     onSignOut: () -> Unit
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
@@ -285,6 +288,19 @@ private fun ProfileContent(
                                 color = Leaf,
                                 trackColor = Track
                             )
+
+                            TextButton(
+                                onClick = onOpenXpHistory,
+                                modifier = Modifier.align(Alignment.End),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    "See how you earned your XP",
+                                    color = Leaf,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -943,6 +959,7 @@ private fun ProfileScreenPreview() {
         ),
         garden = GardenUiState(),
         onReloadGarden = {},
+        onOpenXpHistory = {},
         onReloadProfile = {},
         onReloadStats = {},
         onSave = { _, _, _, _, _ -> },

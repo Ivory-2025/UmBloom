@@ -3,6 +3,7 @@ package com.umbloom.app.ui.tracking
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -79,14 +80,19 @@ private fun TrackingSetup(
     val finished = vm.outcome
     if (finished != null) {
         // Runs only when the user is looking at the result, not while the app is in the background.
-        LaunchedEffect(finished) { vm.stopService() }
+        LaunchedEffect(finished) {
+            vm.stopService()
+            vm.submit(missionId)
+        }
+        // Leaving in the middle of saving could lose the trip.
+        BackHandler(enabled = vm.isSubmitting) {}
         WalkingResultScreen(
             outcome = finished,
             isSubmitting = vm.isSubmitting,
             receipt = vm.receipt,
             error = vm.submissionError,
             doneLabel = doneLabel,
-            onSubmit = { vm.submit(missionId) },
+            onRetrySave = { vm.submit(missionId) },
             onRetryWalk = { vm.resetOutcome() },
             onDone = onDone
         )

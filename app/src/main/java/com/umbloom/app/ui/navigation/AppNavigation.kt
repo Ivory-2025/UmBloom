@@ -33,6 +33,7 @@ import com.umbloom.app.ui.leaderboard.LeaderboardScreen
 import com.umbloom.app.ui.assistant.AssistantScreen
 import com.umbloom.app.ui.theme.WarmCreamBg
 import com.umbloom.app.ui.home.HomeScreen
+import com.umbloom.app.ui.profile.XpHistoryScreen
 import com.umbloom.app.ui.steps.PhoneStepsRewardDialog
 import com.umbloom.app.ui.steps.PhoneStepsState
 import com.umbloom.app.ui.steps.PhoneStepsViewModel
@@ -104,7 +105,10 @@ fun AppNavigation(
                             inclusive = false,
                             saveState = true
                         )
-                    if (!wentBackToHome) openSecondary(route)
+                    // The history was opened from Profile, which is still under it.
+                    val wentBackToProfile = route == Screen.Profile.route &&
+                        currentRoute == Screen.XpHistory.route && navController.popBackStack()
+                    if (!wentBackToHome && !wentBackToProfile) openSecondary(route)
                 }
             }
         }
@@ -160,8 +164,15 @@ fun AppNavigation(
             composable(Screen.Profile.route) {
                 com.umbloom.app.ui.profile.ProfileScreen(
                     sessionViewModel = sessionViewModel,
-                    reloadKey = stepsSaved
+                    reloadKey = stepsSaved,
+                    onOpenXpHistory = {
+                        navController.navigate(Screen.XpHistory.route) { launchSingleTop = true }
+                    }
                 )
+            }
+
+            composable(Screen.XpHistory.route) {
+                XpHistoryScreen(onBack = { navController.popBackStack() })
             }
 
             composable(Screen.SignUp.route) {

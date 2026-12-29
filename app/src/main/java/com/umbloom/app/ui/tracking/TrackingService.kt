@@ -59,7 +59,7 @@ class TrackingService : Service() {
         fun showArrived(context: Context, placeName: String) {
             context.getSystemService(NotificationManager::class.java).notify(
                 NOTIFICATION_ID,
-                notification(context, "You arrived at $placeName", "Tap to see your result and submit it.")
+                notification(context, "You arrived at $placeName", "Tap to save your trip and see your result.")
             )
         }
 
