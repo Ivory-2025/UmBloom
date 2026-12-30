@@ -156,7 +156,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 isLoggedIn = true,
                 isRestoringSession = false,
                 needsOnboarding = needsOnboarding,
-                hasSeenIntro = !needsOnboarding, // the welcome is only for new users
+                // Shown after every sign-in, but not when the app opens with a saved session
+                // or when the session only refreshes.
+                hasSeenIntro = if (it.isLoggedIn) it.hasSeenIntro else it.isRestoringSession && !needsOnboarding,
                 userId = userId,
                 userEmail = user?.email.orEmpty(),
                 userName = if (profile == null) it.userName else profile.nickname.orEmpty().ifBlank { signUpName },

@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
@@ -60,6 +61,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.umbloom.app.data.Place
 import com.umbloom.app.domain.RoutePoint
 import com.umbloom.app.domain.RouteProgress
+import com.umbloom.app.domain.Turn
 import com.umbloom.app.domain.WalkingRoute
 import com.umbloom.app.domain.splitAt
 import com.umbloom.app.domain.stepAfter
@@ -125,7 +127,7 @@ fun WalkMapScreen(state: WalkUiState, onStop: () -> Unit) {
             ) {
                 val route = state.route
                 DirectionBanner(state, showSteps, onToggleSteps = { showSteps = !showSteps })
-                if (route != null && showSteps) StepList(route, state.progress, Modifier.weight(1f, fill = false))
+                if (route != null && showSteps) StepList(route, state.progress, state.cycling, Modifier.weight(1f, fill = false))
             }
             // The open list needs this space
             if (state.route == null || !showSteps) Row(
@@ -252,7 +254,7 @@ private fun DirectionBanner(state: WalkUiState, showSteps: Boolean, onToggleStep
     val place = state.destination
     when {
         place == null -> Banner(
-            Icons.AutoMirrored.Filled.DirectionsWalk,
+            tripIcon(state.cycling),
             if (state.cycling) "Ride in progress" else "Walk in progress",
             "Tap ${endLabel(state)} when you finish.", null, toggle
         )
@@ -268,14 +270,16 @@ private fun DirectionBanner(state: WalkUiState, showSteps: Boolean, onToggleStep
                 step.text, then?.let { "Then: ${it.text}" }, toggle
             )
         }
-        state.cycling || state.routeFailed -> Banner(
+        state.routeFailed -> Banner(
             Icons.Default.Place, "To ${place.shortName}",
-            if (state.cycling) "The dotted line shows the direction." else "No directions now. Follow the dotted line.",
-            null, toggle
+            "No directions now. The dotted line shows the direction.", null, toggle
         )
         else -> Banner(Icons.Default.Route, "To ${place.shortName}", "Finding the route…", null, toggle)
     }
 }
+
+private fun tripIcon(cycling: Boolean) =
+    if (cycling) Icons.AutoMirrored.Filled.DirectionsBike else Icons.AutoMirrored.Filled.DirectionsWalk
 
 private class StepsToggle(val count: Int, val open: Boolean, val onClick: () -> Unit)
 
@@ -327,7 +331,7 @@ private fun Banner(icon: ImageVector, title: String, text: String, then: String?
 
 /** Every direction, with the next one marked and the passed ones in grey. */
 @Composable
-private fun StepList(route: WalkingRoute, progress: RouteProgress?, modifier: Modifier = Modifier) {
+private fun StepList(route: WalkingRoute, progress: RouteProgress?, cycling: Boolean, modifier: Modifier = Modifier) {
     val next = route.steps.indexOf(progress?.nextStep).coerceAtLeast(0)
     // Opens at the direction before the next one, and moves along during the walk
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (next - 1).coerceAtLeast(0))
@@ -343,7 +347,11 @@ private fun StepList(route: WalkingRoute, progress: RouteProgress?, modifier: Mo
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(
-                        if (passed) Icons.Default.Check else step.turn.icon,
+                        when {
+                            passed -> Icons.Default.Check
+                            step.turn == Turn.START -> tripIcon(cycling)
+                            else -> step.turn.icon
+                        },
                         contentDescription = if (passed) "Done" else null,
                         modifier = Modifier.size(24.dp),
                         tint = if (passed) MutedSlate else BotanicalGreen
