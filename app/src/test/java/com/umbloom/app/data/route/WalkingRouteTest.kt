@@ -46,6 +46,21 @@ class WalkingRouteTest {
     }
 
     @Test
+    fun `a ride says ride, and where to push the bicycle`() {
+        val ride = body().replace(
+            """{"distance":222,"name":"Lingkungan Budi","maneuver":{"type":"end of road","modifier":"right"}}""",
+            """{"distance":22,"name":"Lingkungan Budi","mode":"pushing bike","maneuver":{"type":"end of road","modifier":"right"}},
+               {"distance":200,"name":"Lingkungan Budi","mode":"cycling","maneuver":{"type":"notification","modifier":"slight right"}}"""
+        )
+        assertEquals(
+            listOf(
+                "Ride north on Jalan Universiti", "Push your bike: turn right onto Lingkungan Budi", "Arrive at FSKTM"
+            ),
+            parseWalkingRoute(ride, "FSKTM", cycling = true)!!.steps.map { it.text }
+        )
+    }
+
+    @Test
     fun `no route, or a place far from any path, gives nothing`() {
         assertNull(parseWalkingRoute(body(code = "NoRoute"), "FSKTM"))
         assertNull(parseWalkingRoute(body(snap = 250), "FSKTM"))

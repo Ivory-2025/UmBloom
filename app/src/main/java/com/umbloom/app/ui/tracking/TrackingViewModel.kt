@@ -96,7 +96,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
     var liveSteps by mutableStateOf<Int?>(null)
     var stepSensorMissing by mutableStateOf(false)
 
-    /** Directions during a walk. Null without a route: the walk is recorded all the same. */
+    /** Directions during a walk or ride. Null without a route: the trip is recorded all the same. */
     var routeProgress by mutableStateOf<RouteProgress?>(null)
         private set
     var route by mutableStateOf<WalkingRoute?>(null)
@@ -173,7 +173,7 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             val arrived = source.samples().firstOrNull { sample ->
                 val done = s.onSample(sample, liveSteps)
-                if (dest != null && !cycling && sample.accuracyM <= GPS_GATE_M) updateRoute(sample, dest)
+                if (dest != null && sample.accuracyM <= GPS_GATE_M) updateRoute(sample, dest)
                 updatePosition(sample)
                 accuracyM = sample.accuracyM
                 distanceSoFarM = s.distanceM.toInt()
@@ -207,13 +207,13 @@ class TrackingViewModel(app: Application) : AndroidViewModel(app) {
         routeJob = viewModelScope.launch {
             try {
                 val found = OsmWalkingRouteRepository.route(
-                    RoutePoint(sample.lat, sample.lng), RoutePoint(dest.lat, dest.lng), dest.shortName
+                    RoutePoint(sample.lat, sample.lng), RoutePoint(dest.lat, dest.lng), dest.shortName, sessionCycling
                 )
                 route = found
                 routeFailed = false
                 routeProgress = found.progressAt(sample.lat, sample.lng)
             } catch (e: RouteException) {
-                // No directions for now. The walk is still recorded.
+                // No directions for now. The trip is still recorded.
                 routeFailed = true
             }
         }

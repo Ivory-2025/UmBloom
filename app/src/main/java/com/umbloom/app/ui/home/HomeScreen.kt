@@ -145,19 +145,21 @@ fun HomeScreen(
         null -> Unit
     }
 
-    if (!sessionState.hasSeenIntro) {
+    // Waits for the statistics, so the pop-up never shows a wrong level first
+    val stats = (state as? HomeUiState.Success)?.stats
+    if (!sessionState.hasSeenIntro && stats != null) {
         WelcomeGardenDialog(
             userName = sessionState.userName.ifBlank { "Friend" },
-            level = sessionState.level,
+            totalXp = stats.totalXp,
             onDismiss = { sessionViewModel.finishIntro() }
         )
     }
 }
 
 @Composable
-private fun WelcomeGardenDialog(
+internal fun WelcomeGardenDialog(
     userName: String,
-    level: Int,
+    totalXp: Int,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -192,7 +194,7 @@ private fun WelcomeGardenDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Lv.$level",
+                            text = "Lv.${Levels.forXp(totalXp).number}",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = Ink
@@ -208,14 +210,15 @@ private fun WelcomeGardenDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Welcome, $userName!",
+                        text = if (totalXp > 0) "Welcome back, $userName!" else "Welcome, $userName!",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = Ink,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Your garden is empty right now. Finish missions to earn XP and grow plants.",
+                        text = if (totalXp > 0) "You have $totalXp XP. Finish missions to earn more and unlock new plants."
+                            else "Your garden is empty right now. Finish missions to earn XP and grow plants.",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         color = Ink.copy(alpha = 0.78f),
