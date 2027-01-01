@@ -23,7 +23,7 @@ data class GroupEntry(
     val code: String,
     val rank: Int,
     val members: Int,
-    /** Null for small groups, so a total never reveals one student's XP. */
+    /** Every group shows its total. Null only if the server sends none. */
     @SerialName("total_xp") val totalXp: Long? = null,
     @SerialName("is_mine") val isMine: Boolean = false
 )

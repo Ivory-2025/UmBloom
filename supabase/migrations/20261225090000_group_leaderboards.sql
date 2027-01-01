@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Faculty and college leaderboards (FR5.6)
 -- Total XP per faculty and per residential college, for the app's leaderboard tabs.
--- A total is hidden for groups under 3 students, because it would show one student's XP.
+-- Every group shows its total, so a group with one student shows that student's XP.
 -- Safe to run more than once. Needs the profiles table.
 -- =====================================================================
 create or replace view public.leaderboard_groups
@@ -26,7 +26,7 @@ select kind,
        code,
        rank() over (partition by kind order by xp desc)::int as rank,
        members,
-       case when members >= 3 then xp end as total_xp,
+       xp as total_xp,
        is_mine
   from totals
  order by kind, rank, code;
